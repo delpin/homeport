@@ -36,11 +36,6 @@ enum UITestHook {
                     var reply = ""
                     // Через цикл событий, а не через очередь: диалог NSAlert её останавливает.
                     let block = { reply = MainActor.assumeIsolated { obey(order, app) }; box.signal() }
-                    if order["do"] as? String == "click" {
-                        // Первый щелчок по неактивному окну macOS тратит на активацию.
-                        DispatchQueue.main.async { if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) } }
-                        usleep(400_000)
-                    }
                     CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue, block)
                     CFRunLoopWakeUp(CFRunLoopGetMain())
                     box.wait()
@@ -68,14 +63,14 @@ enum UITestHook {
         case "snap":
             return snap(window, to: order["path"] as? String ?? "") ? "\(Int(window.frame.width))x\(Int(height))" : "не снял"
         case "click":
-            window.makeKey()
+            acceptFirstClick(window, at: point())
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 if let event = NSEvent.mouseEvent(with: type, location: point(), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
                     NSApp.postEvent(event, atStart: false)
                 }
             }
-            return NSApp.isActive ? "ok" : "окно неактивно"
+            return "ok"
         case "type":
             (window.firstResponder as? NSTextView)?.insertText(order["text"] as? String ?? "", replacementRange: NSRange(location: NSNotFound, length: 0))
             return window.firstResponder is NSTextView ? "ok" : "нет поля ввода"
@@ -102,6 +97,17 @@ enum UITestHook {
             let text = records.joined(separator: " ;; ")
             return text
         default: return "не понял"
+        }
+    }
+
+    /// Человек может работать в другой программе, отбирать у него фокус нельзя. Обычно первый щелчок по неактивному
+    /// окну уходит на активацию, поэтому на время проверки просим нажатый элемент принять его сразу.
+    @MainActor private static func acceptFirstClick(_ window: NSWindow, at point: NSPoint) {
+        let accept: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
+        var view = window.contentView?.superview?.hitTest(point)
+        while let current = view {
+            class_replaceMethod(type(of: current), #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(accept), "B@:@")
+            view = current.superview
         }
     }
 

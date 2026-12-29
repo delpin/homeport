@@ -70,6 +70,14 @@ final class EngineTests: XCTestCase {
         XCTAssertFalse(ProcessTable.answers(port: port))
     }
 
+    func testShortLivedPortIsNotAServer() throws {
+        // Импорт Godot открывает служебный порт на пару секунд и закрывает его.
+        let port = freePort()
+        let run = try engine.start(try add("python3 -c \"import socket,time;s=socket.socket();s.bind(('127.0.0.1',\(port)));s.listen();time.sleep(2)\"").id)
+        XCTAssertTrue(wait { self.phase(run) == .done })
+        XCTAssertEqual(engine.events(after: 0).map(\.kind), [.finished])
+    }
+
     func testStubbornProcessIsKilled() throws {
         let command = try add("trap '' TERM; while true; do sleep 1; done")
         let run = try engine.start(command.id)

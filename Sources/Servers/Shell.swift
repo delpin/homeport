@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.mainMenu = makeMenu()
         makeWindow()
+        model.onQuestion = { [weak self] in self?.questions.append($0); self?.askNext() }
         model.onEvent = { [weak self] in self?.notify($0) }
         model.startPolling()
         askForNotifications()
@@ -68,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         view.onDrop = { [model] in model.add(paths: $0) }
         window.contentView = view
         window.center()
-        window.setFrameAutosaveName("main")
+        if ProcessInfo.processInfo.environment["SERVERS_HOME"] == nil { window.setFrameAutosaveName("main") }
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -81,6 +82,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func application(_ app: NSApplication, open urls: [URL]) {
         window.makeKeyAndOrderFront(nil)
         model.add(paths: urls.filter(\.isFileURL).map(\.path))
+    }
+
+    // MARK: Вопросы
+
+    private var questions: [Question] = []
+    private var asking = false
+
+    /// По одному: ответ на первый вопрос нередко вызывает второй.
+    private func askNext() {
+        guard !asking, !questions.isEmpty else { return }
+        asking = true
+        let question = questions.removeFirst()
+        let alert = NSAlert()
+        alert.messageText = question.title
+        alert.informativeText = question.text
+        for answer in question.answers {
+            let button = alert.addButton(withTitle: answer.title)
+            button.hasDestructiveAction = answer.destructive
+            if answer.destructive { button.keyEquivalent = "" } // Return не должен ничего гасить и удалять
+        }
+        let close = alert.addButton(withTitle: question.answers.isEmpty ? "Понятно" : "Отмена")
+        close.keyEquivalent = "\u{1b}"
+        var parent: NSWindow = window
+        while let sheet = parent.attachedSheet { parent = sheet }
+        window.makeKeyAndOrderFront(nil)
+        alert.beginSheetModal(for: parent) { reply in
+            let index = reply.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            self.asking = false
+            if question.answers.indices.contains(index) { question.answers[index].action() }
+            self.askNext()
+        }
     }
 
     // MARK: Выход

@@ -63,8 +63,10 @@ public final class Engine {
             while true {
                 usleep(1_000_000)
                 guard let self else { return }
-                guard self.isWatched() else { continue }
-                for folder in self.queue.sync(execute: { self.projects.map(\.folder) }) where self.git.isDue(folder) { self.git.refresh(folder) }
+                autoreleasepool {
+                    guard self.isWatched() else { return }
+                    for folder in self.queue.sync(execute: { self.projects.map(\.folder) }) where self.git.isDue(folder) { self.git.refresh(folder) }
+                }
             }
         }
     }
@@ -622,12 +624,17 @@ public final class Engine {
         if run.wantedPort == nil, let (p, _) = find(run.commandId) {
             open.subtract(projects[p].commands.filter { $0.id != run.commandId }.compactMap(\.port))
         }
-        return announced(run, among: open) ?? open.min()
+        if let named = announced(run, among: open) { return named }
+        guard run.wantedPort == nil, !open.isEmpty else { return open.min() }
+        // Порт никто не обещал и в выводе не назвал. Сборки и установки открывают порты на секунды, ждём, пока устоится.
+        let since = portWaitSince[run.id] ?? Date()
+        portWaitSince[run.id] = since
+        return Date().timeIntervalSince(since) > 8 ? open.min() : nil
     }
 
     /// Порт, который сервер сам назвал в выводе.
     private func announced(_ run: Run, among open: Set<Int>) -> Int? {
-        guard open.count > 1, let text = LogFile.read(run.logPath, from: -1)?.text else { return nil }
+        guard !open.isEmpty, let text = LogFile.read(run.logPath, from: -1)?.text else { return nil }
         let regex = try? NSRegularExpression(pattern: "(?:localhost|127\\.0\\.0\\.1|\\[::1\\]|0\\.0\\.0\\.0):([0-9]{2,5})")
         let range = NSRange(text.startIndex..., in: text)
         for match in regex?.matches(in: text, range: range) ?? [] {
@@ -653,7 +660,7 @@ public final class Engine {
         }
         guard phase != .stopped else { return }
         let command = find(run.commandId).map { projects[$0.0].commands[$0.1] }
-        if run.wasUp { emit(.died, runs[index]) }
+        if run.wasUp && (run.wantedPort != nil || phase == .failed) { emit(.died, runs[index]) }
         else if phase == .failed { emit(.failed, runs[index]) }
         else { emit(command?.isCheck == true ? .passed : .finished, runs[index]) }
     }

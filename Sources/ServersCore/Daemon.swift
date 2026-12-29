@@ -69,21 +69,27 @@ public final class Daemon {
         defer { close(fd) }
         let reader = LineReader(fd: fd)
         while let line = reader.next() {
-            touch()
-            var response = Response()
-            var retire = false
-            do {
-                let request = try JSONDecoder().decode(Request.self, from: line)
-                retire = request.method == "retire"
-                response = try handle(request)
-            } catch let busy as PortBusy {
-                response.busyPort = busy.port; response.holder = busy.holder
-                response.error = "Порт \(busy.port) занят"
-            } catch { response.error = error.localizedDescription }
-            touch()
-            guard let data = try? JSONEncoder().encode(response), Socket.writeLine(fd, data) else { return }
-            if retire { exit(0) }
+            // Соединение окна живёт сутками, поэтому память возвращаем после каждого запроса.
+            guard autoreleasepool(invoking: { answer(line, fd) }) else { return }
         }
+    }
+
+    private func answer(_ line: Data, _ fd: Int32) -> Bool {
+        touch()
+        var response = Response()
+        var retire = false
+        do {
+            let request = try JSONDecoder().decode(Request.self, from: line)
+            retire = request.method == "retire"
+            response = try handle(request)
+        } catch let busy as PortBusy {
+            response.busyPort = busy.port; response.holder = busy.holder
+            response.error = "Порт \(busy.port) занят"
+        } catch { response.error = error.localizedDescription }
+        touch()
+        guard let data = try? JSONEncoder().encode(response), Socket.writeLine(fd, data) else { return false }
+        if retire { exit(0) }
+        return true
     }
 
     private var quiet: TimeInterval { lock.lock(); defer { lock.unlock() }; return Date().timeIntervalSince(lastRequest) }

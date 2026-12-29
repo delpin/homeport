@@ -87,6 +87,8 @@ enum Git {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = out
         process.standardError = err
+        // Каналы закрываем сами: поток-наблюдатель вечный, и без этого они копятся до предела открытых файлов.
+        defer { for end in [out.fileHandleForReading, err.fileHandleForReading, out.fileHandleForWriting, err.fileHandleForWriting] { try? end.close() } }
         do { try process.run() } catch { return (-1, "", error.localizedDescription) }
         let killer = DispatchWorkItem { process.terminate() }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)

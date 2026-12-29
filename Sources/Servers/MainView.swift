@@ -58,13 +58,6 @@ struct MainView: View {
             }
             .environmentObject(model)
         }
-        .alert(model.question?.title ?? "", isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }),
-               presenting: model.question) { question in
-            ForEach(Array(question.answers.enumerated()), id: \.offset) { _, answer in
-                Button(answer.title, role: answer.destructive ? .destructive : nil) { DispatchQueue.main.async(execute: answer.action) }
-            }
-            Button(question.answers.isEmpty ? "Понятно" : "Отмена", role: .cancel) {}
-        } message: { Text($0.text) }
     }
 }
 
@@ -472,7 +465,7 @@ private struct StatusView: View {
         if showsHolder { return .orange }
         switch run?.phase {
         case .up: return .green
-        case .done: return run?.wasUp == true ? .orange : .green
+        case .done: return run?.wasUp == true && run?.wantedPort != nil ? .orange : .green
         case .failed: return .red
         default: return Color.secondary.opacity(0.45)
         }

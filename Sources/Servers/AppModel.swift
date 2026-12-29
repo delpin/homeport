@@ -42,21 +42,26 @@ struct Question: Identifiable {
     var answers: [Answer]
 }
 
+/// У копии со своим каталогом и настройки свои.
+private let prefs = ProcessInfo.processInfo.environment["SERVERS_HOME"] == nil ? UserDefaults.standard : UserDefaults(suiteName: "local.servers.app.test")!
+
 @MainActor
 final class AppModel: ObservableObject {
     @Published var snapshot = Snapshot()
     @Published var loaded = false
     @Published var connectionError: String?
-    @Published var projectId: String? { didSet { UserDefaults.standard.set(projectId, forKey: "project"); if projectId != oldValue { chosenPlace = nil } } }
+    @Published var projectId: String? { didSet { prefs.set(projectId, forKey: "project"); if projectId != oldValue { chosenPlace = nil } } }
     @Published private var chosenPlace: String?
-    @Published var collapsed = Set(UserDefaults.standard.stringArray(forKey: "collapsed") ?? []) {
-        didSet { UserDefaults.standard.set(Array(collapsed), forKey: "collapsed") }
+    @Published var collapsed = Set(prefs.stringArray(forKey: "collapsed") ?? []) {
+        didSet { prefs.set(Array(collapsed), forKey: "collapsed") }
     }
     /// Запуск или команда, чей лог открыт.
     @Published var selected: String?
     @Published var logOpen = false
     @Published var sheet: Sheet?
-    @Published var question: Question?
+    /// Диалоги показывает окно, по одному.
+    var question: Question? { didSet { if let question { onQuestion?(question) } } }
+    var onQuestion: ((Question) -> Void)?
     @Published var dropping = false
     @Published var pending: Set<String> = []
     @Published var notificationsOff = false
@@ -64,7 +69,7 @@ final class AppModel: ObservableObject {
     private let actions = DispatchQueue(label: "servers.actions", attributes: .concurrent)
     var onEvent: ((Event) -> Void)?
 
-    init() { projectId = UserDefaults.standard.string(forKey: "project") }
+    init() { projectId = prefs.string(forKey: "project") }
 
     var project: ProjectState? { snapshot.projects.first { $0.id == projectId } ?? snapshot.projects.first }
 
@@ -83,7 +88,7 @@ final class AppModel: ObservableObject {
             let client = Client()
             var last: Int64?
             while true {
-                let result = Result { try client.call(Request("state", since: last ?? .max)) }
+                let result = autoreleasepool { Result { try client.call(Request("state", since: last ?? .max)) } }
                 let first = last == nil
                 if case .success(let answer) = result { last = answer.snapshot?.lastEvent ?? last }
                 let seen = first

@@ -311,7 +311,7 @@ extension Run {
         case .up: "работает"
         case .stopping: "останавливается"
         case .stopped: "остановлена"
-        case .done: wasUp ? "остановилась сама" : command.isCheck ? "прошло" : "завершено"
+        case .done: wasUp && wantedPort != nil ? "остановилась сама" : command.isCheck ? "прошло" : "завершено"
         case .failed: "упало" + (exitCode.map { ", код \($0)" } ?? "")
         }
     }

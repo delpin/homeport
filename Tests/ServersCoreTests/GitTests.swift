@@ -141,6 +141,20 @@ final class GitTests: XCTestCase {
         }
     }
 
+    func testEndlessWatchingLeaksNoFiles() {
+        // Как в службе: вечный поток, у которого пул освобождения сам не опустошается.
+        func openFiles() -> Int { (0..<4096).filter { fcntl(Int32($0), F_GETFD) != -1 }.count }
+        let before = openFiles(), done = DispatchSemaphore(value: 0), folder = repo
+        var after = 0
+        Thread.detachNewThread {
+            for _ in 0..<40 { _ = Git.run(["rev-parse", "HEAD"], in: folder) }
+            after = openFiles()
+            done.signal()
+        }
+        done.wait()
+        XCTAssertLessThan(after, before + 10)
+    }
+
     func testSecretsAreMarked() {
         XCTAssertTrue(Git.looksSecret("apps/.env.local")); XCTAssertTrue(Git.looksSecret("cert/key.pem"))
         XCTAssertFalse(Git.looksSecret(".env.example")); XCTAssertFalse(Git.looksSecret("src/environment.ts"))
