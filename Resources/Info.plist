@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+	<key>CFBundleIdentifier</key><string>local.servers.app</string>
+	<key>CFBundleName</key><string>Серверы</string>
+	<key>CFBundleDisplayName</key><string>Серверы</string>
+	<key>CFBundleExecutable</key><string>Servers</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>1.0</string>
+	<key>CFBundleVersion</key><string>0</string>
+	<key>CFBundleDevelopmentRegion</key><string>ru</string>
+	<key>CFBundleLocalizations</key><array><string>ru</string></array>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+	<key>LSHasLocalizedDisplayName</key><true/>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSDesktopFolderUsageDescription</key><string>На рабочем столе лежат проекты, которые запускает приложение.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>Доступ нужен, чтобы запускать проекты из этой папки.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>Доступ нужен, чтобы запускать проекты из этой папки.</string>
+	<key>CFBundleDocumentTypes</key><array><dict>
+		<key>CFBundleTypeName</key><string>Папка проекта</string>
+		<key>CFBundleTypeRole</key><string>Viewer</string>
+		<key>LSHandlerRank</key><string>None</string>
+		<key>LSItemContentTypes</key><array><string>public.folder</string></array>
+	</dict></array>
+</dict></plist>

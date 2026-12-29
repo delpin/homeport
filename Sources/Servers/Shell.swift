@@ -1,0 +1,238 @@
+import AppKit
+import ServersCore
+import SwiftUI
+import UserNotifications
+
+/// Окно принимает папки целиком, где бы их ни отпустили.
+final class DropHostingView<Content: View>: NSHostingView<Content> {
+    var onHover: ((Bool) -> Void)?
+    var onDrop: (([String]) -> Void)?
+
+    private func paths(_ info: NSDraggingInfo) -> [String] {
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return urls?.map(\.path) ?? []
+    }
+    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation {
+        guard !paths(info).isEmpty else { return [] }
+        onHover?(true)
+        return .copy
+    }
+    override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation { paths(info).isEmpty ? [] : .copy }
+    override func draggingExited(_ info: NSDraggingInfo?) { onHover?(false) }
+    override func draggingEnded(_ info: NSDraggingInfo) { onHover?(false) }
+    override func prepareForDragOperation(_ info: NSDraggingInfo) -> Bool { !paths(info).isEmpty }
+    override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+        onHover?(false)
+        let dropped = paths(info)
+        guard !dropped.isEmpty else { return false }
+        onDrop?(dropped)
+        return true
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    let model = AppModel()
+    var window: NSWindow!
+
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.regular)
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        NSApp.mainMenu = makeMenu()
+        makeWindow()
+        model.onEvent = { [weak self] in self?.notify($0) }
+        model.startPolling()
+        askForNotifications()
+        UITestHook.startIfAsked(self)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func makeWindow() {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+        window.title = "Серверы"
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isReleasedWhenClosed = false
+        window.contentMinSize = NSSize(width: 900, height: 480)
+        let view = DropHostingView(rootView: MainView().environmentObject(model))
+        view.registerForDraggedTypes([.fileURL])
+        view.onHover = { [model] in model.dropping = $0 }
+        view.onDrop = { [model] in model.add(paths: $0) }
+        window.contentView = view
+        window.center()
+        window.setFrameAutosaveName("main")
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    // Закрытие окна серверы не трогает: программа остаётся в Dock, окно возвращается щелчком по значку.
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        window.makeKeyAndOrderFront(nil)
+        return true
+    }
+    func application(_ app: NSApplication, open urls: [URL]) {
+        window.makeKeyAndOrderFront(nil)
+        model.add(paths: urls.filter(\.isFileURL).map(\.path))
+    }
+
+    // MARK: Выход
+
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        // Чужие серверы, узнанные по ответу, не наша забота. При выключении мака вопрос только мешает.
+        let ours = model.snapshot.activeRuns.filter(\.ours)
+        let reason = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: 0x7768793F) // why?
+        guard !ours.isEmpty || model.snapshot.leftovers > 0, reason == nil else { return .terminateNow }
+
+        window.makeKeyAndOrderFront(nil)
+        let names = model.snapshot.projects.flatMap { project -> [String] in
+            project.commands.flatMap { state in
+                state.runs.filter { $0.phase.isActive && $0.ours }.map { run in
+                    let tree = run.place.map { " (\(project.git?.place($0)?.title ?? ($0 as NSString).lastPathComponent))" } ?? ""
+                    return "\(project.name)\(tree): \(state.command.title)" + (run.port.map { ", порт \($0)" } ?? "")
+                }
+            } + project.operations.filter { $0.phase.isActive }.map { "\(project.name): \($0.operation ?? "")" }
+        }
+        let alert = NSAlert()
+        alert.messageText = "Погасить запущенное?"
+        alert.informativeText = (names.isEmpty ? "Остались фоновые процессы, запущенные отсюда." : names.joined(separator: "\n"))
+            + "\n\nЕсли оставить, команды продолжат работать и снова появятся в окне, когда вы его откроете."
+        alert.addButton(withTitle: "Погасить и выйти")
+        alert.addButton(withTitle: "Оставить работать")
+        alert.addButton(withTitle: "Отмена")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            DispatchQueue.global().async {
+                let result = Result { try Client().call(Request("stopAll", wait: 15)) }
+                DispatchQueue.main.async {
+                    if case .failure(let error) = result { self.model.show(error) }
+                    NSApp.reply(toApplicationShouldTerminate: (try? result.get()) != nil)
+                }
+            }
+            return .terminateLater
+        case .alertSecondButtonReturn: return .terminateNow
+        default: return .terminateCancel
+        }
+    }
+
+    // MARK: Уведомления
+
+    private func askForNotifications() {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.requestAuthorization(options: [.alert, .sound]) { granted, error in
+            UITestHook.record("разрешение на уведомления: \(granted) \(error.map { String(describing: $0) } ?? "")")
+            self.checkNotifications()
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { self.checkNotifications() }
+        }
+    }
+
+    nonisolated private func checkNotifications() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let off = settings.authorizationStatus == .denied
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.model.notificationsOff = off } }
+        }
+    }
+
+    static func text(for event: Event) -> (title: String, body: String) {
+        let code = event.exitCode.map { ", код \($0)" } ?? ""
+        let body = switch event.kind {
+        case .up: "Работает на порту \(event.port ?? 0). Нажмите, чтобы открыть"
+        case .passed: "Прошло"
+        case .finished: "Завершено"
+        case .failed: "Упало\(code)"
+        case .died: "Сервер остановился сам\(code)"
+        }
+        return ("\(event.project): \(event.command)", body)
+    }
+
+    private func notify(_ event: Event) {
+        let text = Self.text(for: event)
+        UITestHook.record("\(text.title) | \(text.body) | \(event.url ?? "")")
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let content = UNMutableNotificationContent()
+        content.title = text.title
+        content.body = text.body
+        if event.kind != .up { content.sound = .default }
+        content.userInfo = ["command": event.commandId, "run": event.runId, "url": event.kind == .up ? event.url ?? "" : ""]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(event.id)", content: content, trigger: nil)) { error in
+            if let error { UITestHook.record("ошибка уведомления: \(error.localizedDescription)") }
+        }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent note: UNNotification) async
+        -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let info = response.notification.request.content.userInfo
+        let url = info["url"] as? String ?? "", command = info["command"] as? String ?? "", run = info["run"] as? String ?? ""
+        await MainActor.run { clicked(url: url, command: command, run: run) }
+    }
+
+    /// Поднявшийся сервер открываем в браузере, остальное показываем в окне вместе с логом.
+    func clicked(url: String, command: String, run: String) {
+        if let address = URL(string: url), !url.isEmpty { NSWorkspace.shared.open(address); return }
+        for project in model.snapshot.projects {
+            let runs = project.commands.flatMap(\.runs) + project.operations
+            guard let found = runs.first(where: { $0.id == run }) else { continue }
+            model.show(project, found.place)
+            model.select(found.extra || found.operation != nil ? run : command)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: Меню
+
+    private func makeMenu() -> NSMenu {
+        func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+            let item = NSMenuItem(), menu = NSMenu(title: title)
+            items.forEach(menu.addItem)
+            item.submenu = menu
+            return item
+        }
+        func item(_ title: String, _ action: Selector?, _ key: String = "", _ mask: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = mask
+            return item
+        }
+        let menu = NSMenu()
+        menu.addItem(submenu("Серверы", [
+            item("О программе «Серверы»", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
+            item("Скрыть", #selector(NSApplication.hide(_:)), "h"),
+            item("Скрыть остальные", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]), .separator(),
+            item("Выйти", #selector(NSApplication.terminate(_:)), "q"),
+        ]))
+        menu.addItem(submenu("Файл", [
+            item("Добавить проект…", #selector(addProject), "o"),
+            item("Новая команда…", #selector(addCommand), "n"), .separator(),
+            item("Закрыть окно", #selector(NSWindow.performClose(_:)), "w"),
+        ]))
+        menu.addItem(submenu("Правка", [
+            item("Отменить", Selector(("undo:")), "z"), item("Повторить", Selector(("redo:")), "z", [.command, .shift]), .separator(),
+            item("Вырезать", #selector(NSText.cut(_:)), "x"), item("Скопировать", #selector(NSText.copy(_:)), "c"),
+            item("Вставить", #selector(NSText.paste(_:)), "v"), item("Выбрать всё", #selector(NSText.selectAll(_:)), "a"),
+        ]))
+        let windows = submenu("Окно", [
+            item("Свернуть", #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item("Показать окно", #selector(showWindow), "0"),
+        ])
+        menu.addItem(windows)
+        NSApp.windowsMenu = windows.submenu
+        return menu
+    }
+
+    @objc private func addProject() { showWindow(); model.chooseFolder() }
+    @objc private func addCommand() { showWindow(); model.newCommand() }
+    @objc private func showWindow() { window.makeKeyAndOrderFront(nil) }
+}
