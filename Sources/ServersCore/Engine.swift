@@ -524,8 +524,9 @@ public final class Engine {
     }
 
     private func tick() {
-        reap()
+        // Сначала снимок, потом коды выхода: кто в снимке уже завершился, у того код точно есть. В обратном порядке он терялся.
         let table = ProcessTable.all()
+        reap()
         guard !table.isEmpty else { return } // система не ответила: это не повод считать всё погасшим
         markers = markers.filter { table[$0.key.pid]?.ref == $0.key }
 

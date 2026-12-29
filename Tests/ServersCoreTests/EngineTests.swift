@@ -55,6 +55,16 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(engine.events(after: 0).count, 1, "об остановке по просьбе не уведомляем")
     }
 
+    func testExitCodeSurvivesAnyMoment() throws {
+        // Команды завершаются вразнобой, чтобы часть попала в середину опроса: код выхода не должен теряться.
+        let commands = (0..<150).map { Command(title: "Проба \($0)", run: "sleep \(1 + Double($0) * 0.0133); exit \($0 % 2)") }
+        let saved = try engine.save(project: Project(name: "П", folder: folder, commands: commands)).commands
+        let runs = try saved.map { try engine.start($0.id) }
+        XCTAssertTrue(wait(30) { runs.allSatisfy { !(self.phase($0)?.isActive ?? true) } })
+        let wrong = runs.enumerated().filter { phase($1) != ($0 % 2 == 0 ? .done : .failed) }
+        XCTAssertEqual(wrong.count, 0, "потерян код выхода")
+    }
+
     func testStopReachesDetachedServer() throws {
         // Как background.mjs Морского боя: запустивший процесс вышел, сервер живёт в своей сессии.
         let port = freePort()
