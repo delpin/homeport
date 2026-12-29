@@ -6,6 +6,7 @@ import ServersCore
 enum UITestHook {
     private static var records: [String] = []
     private static let lock = NSLock()
+    private static weak var openMenu: NSMenu?
     static let path = ProcessInfo.processInfo.environment["SERVERS_UI_TEST"]
 
     static func record(_ text: String) {
@@ -15,6 +16,7 @@ enum UITestHook {
 
     @MainActor static func startIfAsked(_ app: AppDelegate) {
         guard let path else { return }
+        NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { openMenu = $0.object as? NSMenu }
         unlink(path)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         var addr = sockaddr_un()
@@ -89,6 +91,13 @@ enum UITestHook {
         case "menu":
             NSApp.mainMenu?.items.compactMap(\.submenu).flatMap(\.items).first { $0.title == order["title"] as? String }
                 .map { item in DispatchQueue.main.async { NSApp.sendAction(item.action!, to: item.target, from: item) } }
+            return "ok"
+        case "pick":
+            guard let menu = openMenu, let index = menu.items.firstIndex(where: { $0.title == order["title"] as? String }) else {
+                return openMenu?.items.map(\.title).joined(separator: " | ") ?? "меню не открыто"
+            }
+            menu.cancelTracking()
+            menu.performActionForItem(at: index)
             return "ok"
         case "close": app.window.performClose(nil); return "\(app.window.isVisible)"
         case "reopen": return "\(app.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false))"

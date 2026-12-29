@@ -137,8 +137,11 @@ final class AppModel: ObservableObject {
     // MARK: Запуск и остановка
 
     func start(_ command: Command, in place: String?, kill: ProcRef? = nil) {
+        let before = (selected, logOpen)
         select(command.id)
         send(Request("start", id: command.id, kill: kill, place: place), busy: command.id, failed: { error in
+            // Запуска не было, показывать пустой лог незачем.
+            if self.selected == command.id { (self.selected, self.logOpen) = before }
             if let busy = error as? PortBusy { self.askAboutPort(command, place, busy) } else { self.show(error) }
         })
     }

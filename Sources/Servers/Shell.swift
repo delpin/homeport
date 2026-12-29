@@ -9,6 +9,8 @@ final class DropHostingView<Content: View>: NSHostingView<Content> {
     var onDrop: (([String]) -> Void)?
 
     private func paths(_ info: NSDraggingInfo) -> [String] {
+        // Поверх открытой формы не принимаем: она закрылась бы вместе с введённым.
+        guard window?.attachedSheet == nil else { return [] }
         let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
         return urls?.map(\.path) ?? []
     }
@@ -143,9 +145,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         case .alertFirstButtonReturn:
             DispatchQueue.global().async {
                 let result = Result { try Client().call(Request("stopAll", wait: 15)) }
-                DispatchQueue.main.async {
-                    if case .failure(let error) = result { self.model.show(error) }
-                    NSApp.reply(toApplicationShouldTerminate: (try? result.get()) != nil)
+                // Через цикл событий: главная очередь стоит, если выход попросили из неё.
+                RunLoop.main.perform(inModes: [.common, .modalPanel]) {
+                    MainActor.assumeIsolated {
+                        NSApp.reply(toApplicationShouldTerminate: (try? result.get()) != nil)
+                        if case .failure(let error) = result { self.model.show(error) }
+                    }
                 }
             }
             return .terminateLater

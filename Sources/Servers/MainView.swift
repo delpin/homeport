@@ -257,14 +257,23 @@ private struct ProjectView: View {
             if let git = project.git, let here = git.place(place) { GitBar(project: project, place: here, path: place) }
 
             // Заголовок лежит внутри прокрутки, иначе полоса прокрутки сдвигает строки относительно него.
-            ScrollView {
-                LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
-                    Section {
-                        ForEach(project.commands) { state in
-                            CommandRow(project: project, place: place, state: state, run: state.main(in: place))
-                            ForEach(state.extras(in: place)) { CommandRow(project: project, place: place, state: state, run: $0) }
-                        }
-                    } header: { TableHeader() }
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                        Section {
+                            ForEach(project.commands) { state in
+                                CommandRow(project: project, place: place, state: state, run: state.main(in: place)).id(state.id)
+                                ForEach(state.extras(in: place)) {
+                                    CommandRow(project: project, place: place, state: state, run: $0).id($0.id)
+                                }
+                            }
+                        } header: { TableHeader() }
+                    }
+                }
+                // Панель лога закрывает нижние строки, а выбранная должна остаться на виду.
+                .onChange(of: model.logOpen ? model.selected : nil) { _, row in
+                    guard let row else { return }
+                    DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.2)) { reader.scrollTo(row) } }
                 }
             }
             if model.logOpen, let (title, runId) = shownLog {
@@ -396,7 +405,6 @@ private struct CommandRow: View {
     private func launch() {
         // Держатель уже известен: спрашиваем сразу, служба всё равно откажет.
         if let holder = state.blocker(in: place), let port = command.port {
-            model.select(command.id)
             model.askAboutPort(command, place, PortBusy(port: port, holder: holder))
         } else { model.start(command, in: place) }
     }

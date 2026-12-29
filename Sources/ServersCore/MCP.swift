@@ -201,7 +201,9 @@ public final class MCPServer {
             guard let run = try pick(id, in: try state()) else { return "Уже остановлено." }
             guard run.phase.isActive else { return "Уже остановлено." }
             try client.call(Request("stop", id: run.id, wait: 20))
-            if let left = try pick(id, in: try state()), left.id == run.id, left.phase.isActive {
+            // Погашенный экземпляр сразу уходит из списка, поэтому его отсутствие — это успех.
+            let left = try state().projects.flatMap(\.commands).flatMap(\.runs).first { $0.id == run.id }
+            if left?.phase.isActive == true {
                 throw ServersError("Ещё гаснет: процесс не ответил за 20 секунд. Проверь list_commands")
             }
             return "Остановлено." + (run.port.map { " Порт \($0) свободен." } ?? "")
