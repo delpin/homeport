@@ -36,6 +36,7 @@ final class DropHostingView<Content: View>: NSHostingView<Content> {
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     let model = AppModel()
     var window: NSWindow!
+    private(set) var tray: StatusItem!
 
     static func main() {
         let app = NSApplication.shared
@@ -48,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.mainMenu = makeMenu()
         makeWindow()
+        tray = StatusItem(model: model) { [weak self] in self?.bringForward() }
         model.onQuestion = { [weak self] in self?.questions.append($0); self?.askNext() }
         model.onEvent = { [weak self] in self?.notify($0) }
         model.startPolling()
@@ -108,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         close.keyEquivalent = "\u{1b}"
         var parent: NSWindow = window
         while let sheet = parent.attachedSheet { parent = sheet }
-        window.makeKeyAndOrderFront(nil)
+        bringForward()
         alert.beginSheetModal(for: parent) { reply in
             let index = reply.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
             self.asking = false
@@ -234,8 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             model.show(project, found.place)
             model.select(found.extra || found.operation != nil ? run : command)
         }
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        bringForward()
     }
 
     // MARK: Меню
@@ -280,5 +281,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     @objc private func addProject() { showWindow(); model.chooseFolder() }
     @objc private func addCommand() { showWindow(); model.newCommand() }
+    /// Из строки меню окно зовут, когда активна другая программа. Проверка окна фокус у человека не отбирает.
+    private func bringForward() {
+        tray.close()
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        if UITestHook.path == nil { NSApp.activate(ignoringOtherApps: true) }
+    }
     @objc private func showWindow() { window.makeKeyAndOrderFront(nil) }
 }

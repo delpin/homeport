@@ -109,10 +109,19 @@ Your list and logs stay in `~/Library/Application Support/Homeport`. Delete that
 | 🚢 **Every project in one window** | Status, port, start time and log for dev servers, tests, builds, games: anything you can type into a shell |
 | 🌿 **Git worktrees as a tree** | Run the same command in any worktree. Create and remove worktrees, switch branches, commit, push and pull without leaving the window |
 | 👯 **Second instance** | Run another copy on a random free port or on the one you choose |
+| ⚓ **Menu bar panel** | Star the commands you use most and start, stop and open them from the menu bar. It also shows everything else that is running and frees any port you type in |
 | 🔍 **"Port is busy", explained** | See which process holds the port and from which folder. Someone else's process is stopped only after you confirm |
 | 🧹 **Clean stop** | The whole process tree goes down and the port is free again |
 | 🔔 **Notifications** | A server is up (click to open it), tests passed, a command crashed |
 | 🤖 **MCP server inside** | Seven tools for Claude Code, Codex, Cursor and any other MCP client. Works even when the window is closed |
+
+### Favourites in the menu bar
+
+Click the star next to a command, and it appears under the anchor in the menu bar, grouped by project, with every running worktree copy below it. The panel stays open while you work with it and does not pull the window to the front.
+
+<img src="docs/en/tray.png" width="340" alt="Menu bar panel: favourite commands by project with ports and start and stop buttons, other running commands, a field to free a port">
+
+Something unknown sits on your port? Type the number, see which process holds it and stop it.
 
 ### Add a project in ten seconds
 
@@ -234,7 +243,7 @@ flowchart TB
 
 | Path | Contents |
 |---|---|
-| `Sources/Homeport` | Window, sheets, notifications |
+| `Sources/Homeport` | Window, menu bar panel, sheets, notifications |
 | `Sources/HomeportCore/Engine.swift` | Starting, stopping, tracking processes and ports |
 | `Sources/HomeportCore/Daemon.swift`, `Wire.swift` | Service and its socket protocol |
 | `Sources/HomeportCore/MCP.swift` | MCP server |

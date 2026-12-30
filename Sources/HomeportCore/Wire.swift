@@ -19,13 +19,14 @@ public struct Request: Codable, Sendable {
     /// Worktree; nil — папка проекта.
     public var place: String?
     public var git: GitOp?
+    public var on: Bool?
     /// На каком языке отвечать.
     public var lang: String? = Language.current.rawValue
     public init(_ method: String, id: String? = nil, project: Project? = nil, command: Command? = nil, path: String? = nil,
                 port: Int? = nil, extra: Bool? = nil, kill: ProcRef? = nil, from: Int? = nil, since: Int64? = nil, wait: Double? = nil,
-                place: String? = nil, git: GitOp? = nil) {
+                place: String? = nil, git: GitOp? = nil, on: Bool? = nil) {
         self.method = method; self.id = id; self.project = project; self.command = command; self.path = path; self.port = port
-        self.extra = extra; self.kill = kill; self.from = from; self.since = since; self.wait = wait; self.place = place; self.git = git
+        self.extra = extra; self.kill = kill; self.from = from; self.since = since; self.wait = wait; self.place = place; self.git = git; self.on = on
     }
 }
 
@@ -137,7 +138,7 @@ public final class Client {
             if Socket.writeLine(fd, data) {
                 if let line = reader?.next() { return try JSONDecoder().decode(Response.self, from: line) }
                 disconnect()
-                let readOnly = ["state", "log", "preview", "draft", "hello", "changes", "branches", "usage"].contains(request.method)
+                let readOnly = ["state", "log", "preview", "draft", "hello", "changes", "branches", "usage", "port"].contains(request.method)
                 if !readOnly { throw HomeportError(L(
                     "The service dropped the connection. Check the state and try again",
                     "Служба оборвала связь. Проверьте состояние и повторите",

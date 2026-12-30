@@ -152,6 +152,7 @@ public final class Engine {
             try Self.checkFolder(project.folder)
             project.commands = try project.commands.map { try Self.clean($0, projectFolder: project.folder) }
             if let index = projects.firstIndex(where: { $0.id == project.id }) {
+                for c in project.commands.indices { keepStar(&project.commands[c]) }
                 let kept = Set(project.commands.map(\.id))
                 for command in projects[index].commands where !kept.contains(command.id) { try forget(command) }
                 projects[index] = project
@@ -181,7 +182,8 @@ public final class Engine {
     public func save(command: Command, in projectId: String) throws -> Command {
         try queue.sync {
             guard let p = projects.firstIndex(where: { $0.id == projectId }) else { throw HomeportError(L("No such project", "Такого проекта нет", "没有这个项目")) }
-            let command = try Self.clean(command, projectFolder: projects[p].folder)
+            var command = try Self.clean(command, projectFolder: projects[p].folder)
+            keepStar(&command)
             if let c = projects[p].commands.firstIndex(where: { $0.id == command.id }) {
                 projects[p].commands[c] = command
             } else {
@@ -191,6 +193,20 @@ public final class Engine {
             try saveProjects()
             return command
         }
+    }
+
+    public func setFavorite(_ id: String, _ on: Bool) throws {
+        try queue.sync {
+            guard let (p, c) = find(id) else { throw HomeportError(L("No such command", "Такой команды нет", "没有这个命令")) }
+            projects[p].commands[c].favorite = on
+            try saveProjects()
+        }
+    }
+
+    /// Сессии агентов живут долго и после обновления присылают команды без звёздочки. Терять её из-за этого нельзя.
+    private func keepStar(_ command: inout Command) {
+        guard command.favorite == nil, let (p, c) = find(command.id) else { return }
+        command.favorite = projects[p].commands[c].favorite
     }
 
     /// Возвращает true, если вместе с последней командой ушёл и проект.
@@ -243,7 +259,7 @@ public final class Engine {
         return command
     }
 
-    private static func checkPort(_ port: Int) throws {
+    static func checkPort(_ port: Int) throws {
         guard (1...65535).contains(port) else { throw HomeportError(L(
             "The port must be a number from 1 to 65535",
             "Порт должен быть числом от 1 до 65535",
@@ -531,7 +547,8 @@ public final class Engine {
     }
 
     private func holder(of port: Int, table: [Int32: Proc]) -> Holder? {
-        for proc in table.values where proc.uid == getuid() && !proc.isZombie {
+        // Порт бывает общим у родителя и потомков. Берём старшего, как и в watchPorts: без него потомки не вернутся.
+        for proc in table.values.sorted(by: { $0.ref.pid < $1.ref.pid }) where proc.uid == getuid() && !proc.isZombie {
             if ProcessTable.listening(proc.ref.pid).contains(port) { return describe(proc) }
         }
         guard ProcessTable.answers(port: port) else { return nil }

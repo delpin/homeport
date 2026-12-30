@@ -148,6 +148,57 @@ final class EngineTests: XCTestCase {
         XCTAssertTrue(foreign.isRunning, "чужое stopAll не гасит")
     }
 
+    private func foreignServer(_ port: Int, _ script: String? = nil) throws -> Process {
+        let foreign = Process()
+        foreign.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        foreign.arguments = ["python3"] + (script.map { ["-c", $0] } ?? ["-m", "http.server", String(port), "--bind", "127.0.0.1"])
+        foreign.standardError = FileHandle.nullDevice
+        try foreign.run()
+        addTeardownBlock { if foreign.isRunning { kill(foreign.processIdentifier, SIGKILL) } }
+        XCTAssertTrue(wait { ProcessTable.answers(port: port) })
+        return foreign
+    }
+
+    func testForeignPortIsFreedOnlyForTheHolderPersonSaw() throws {
+        let port = freePort()
+        let daemon = Daemon(engine: engine)
+        XCTAssertNil(try daemon.handle(Request("port", port: port)).holder, "порт свободен")
+        let foreign = try foreignServer(port)
+        let holder = try XCTUnwrap(try daemon.handle(Request("port", port: port)).holder)
+        XCTAssertEqual(holder.proc?.pid, foreign.processIdentifier)
+        XCTAssertFalse(holder.ours)
+        XCTAssertThrowsError(try daemon.handle(Request("freePort", port: port)), "без согласия человека не гасим")
+        XCTAssertThrowsError(try daemon.handle(Request("freePort", port: port, kill: ProcRef(pid: getpid(), start: 1))), "держатель уже другой")
+        XCTAssertTrue(foreign.isRunning)
+        XCTAssertNil(try daemon.handle(Request("freePort", port: port, kill: holder.proc)).holder)
+        XCTAssertFalse(ProcessTable.answers(port: port))
+        XCTAssertThrowsError(try daemon.handle(Request("port", port: 0)))
+    }
+
+    func testFreeingPortStopsWholeCommand() throws {
+        let port = freePort()
+        let run = try engine.start(try add("sleep 300 & \(python) \(port)", port: port).id)
+        XCTAssertTrue(wait { self.phase(run) == .up })
+        let daemon = Daemon(engine: engine)
+        let holder = try XCTUnwrap(try daemon.handle(Request("port", port: port)).holder)
+        XCTAssertEqual(holder.runId, run.id)
+        XCTAssertNil(try daemon.handle(Request("freePort", port: port, kill: holder.proc)).holder)
+        XCTAssertEqual(phase(run), .stopped)
+    }
+
+    func testPortTakenAgainIsReported() throws {
+        // Сторож поднимает сервер заново: человек должен узнать, что порт снова занят.
+        let port = freePort()
+        let server = "import http.server;http.server.HTTPServer(('127.0.0.1',\(port)),http.server.SimpleHTTPRequestHandler).serve_forever()"
+        let guardian = try foreignServer(port, "import subprocess,sys\nwhile True: subprocess.run([sys.executable,'-c',\"\(server)\"])")
+        let daemon = Daemon(engine: engine)
+        let first = try XCTUnwrap(try daemon.handle(Request("port", port: port)).holder?.proc)
+        let left = try daemon.handle(Request("freePort", port: port, kill: first)).holder
+        XCTAssertNotNil(left); XCTAssertNotEqual(left?.proc, first)
+        kill(guardian.processIdentifier, SIGKILL)
+        if let ref = left?.proc { kill(ref.pid, SIGKILL) }
+    }
+
     func testStopAllSparesAnotherServiceCopy() throws {
         // Процесс с меткой чужого каталога: так выглядит сервер настоящего приложения во время проверок.
         let port = freePort()

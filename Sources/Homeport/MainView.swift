@@ -379,13 +379,30 @@ private struct CommandRow: View {
         HStack(spacing: 8) {
             if isExtra { Image(systemName: "arrow.turn.down.right").foregroundStyle(.tertiary).padding(.leading, 6) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(isExtra ? L("Another instance", "Ещё один экземпляр", "另一个实例") : command.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(isExtra ? L("Another instance", "Ещё один экземпляр", "另一个实例") : command.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    if !isExtra { star }
+                }
                 Text(run.flatMap { $0.external ? nil : $0.line } ?? command.mainLine).font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
             .help(command.mainLine)
         }
         .padding(.trailing, 14)
+    }
+
+    private var isFavorite: Bool { command.favorite == true }
+    private var starTitle: String {
+        isFavorite ? L("Remove from Favourites", "Убрать из избранного", "取消收藏") : L("Add to Favourites", "В избранное", "加入收藏")
+    }
+    private var star: some View {
+        Button { model.setFavorite(command, !isFavorite) } label: {
+            Image(systemName: isFavorite ? "star.fill" : "star").font(.system(size: 11))
+                .foregroundStyle(isFavorite ? Color.yellow : Color.secondary.opacity(hovering ? 0.9 : 0.35))
+                .frame(width: 18, height: 16).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(starTitle)
+        .help(isFavorite ? starTitle : L("Show in the menu bar", "Показывать в строке меню", "显示在菜单栏中"))
     }
 
     @ViewBuilder private var port: some View {
@@ -415,7 +432,7 @@ private struct CommandRow: View {
                     Label(L("Dismiss", "Убрать", "移除"), systemImage: "xmark").frame(width: 104)
                 }
             } else {
-                Button { launch() } label: { Label(L("Start", "Запустить", "启动"), systemImage: "play.fill").frame(width: 104) }
+                Button { model.launch(state, in: place) } label: { Label(L("Start", "Запустить", "启动"), systemImage: "play.fill").frame(width: 104) }
                     .tint(.accentColor).disabled(isBusy || !project.folderExists)
             }
             if !isExtra {
@@ -432,19 +449,13 @@ private struct CommandRow: View {
     /// Второй экземпляр нужен серверам: тестам и сборкам порт ни к чему.
     private var canCopy: Bool { command.port != nil || run?.port != nil }
 
-    private func launch() {
-        // Держатель уже известен: спрашиваем сразу, служба всё равно откажет.
-        if let holder = state.blocker(in: place), let port = command.port {
-            model.askAboutPort(command, place, PortBusy(port: port, holder: holder))
-        } else { model.start(command, in: place) }
-    }
-
     @ViewBuilder private var menu: some View {
         if let run, run.phase == .up, run.port != nil { Button(L("Open in Browser", "Открыть в браузере", "在浏览器中打开")) { model.open(command, run) } }
         Button(L("Show Log", "Показать лог", "显示日志")) { model.select(rowId) }
         if !isExtra {
             if canCopy { Button(L("Another Instance…", "Ещё один экземпляр…", "另一个实例…")) { model.sheet = .instance(project, command, place: place) } }
             Divider()
+            Button(starTitle) { model.setFavorite(command, !isFavorite) }
             Button(L("Edit…", "Изменить…", "编辑…")) {
                 model.sheet = .command(CommandForm(command: command, projectId: project.id, folder: command.folder ?? project.folder, isNew: false))
             }
@@ -510,12 +521,18 @@ private struct StatusView: View {
         return L("Port \(port) is held by \(holder.summary)", "Порт \(port) держит \(holder.summary)", "端口 \(port) 被占用：\(holder.summary)")
     }
     private var color: Color {
-        if showsHolder { return .orange }
-        switch run?.phase {
-        case .up: return .green
-        case .done: return run?.wasUp == true && run?.wantedPort != nil ? .orange : .green
-        case .failed: return .red
-        default: return Color.secondary.opacity(0.45)
+        showsHolder ? .orange : run?.color ?? Run.idleColor
+    }
+}
+
+extension Run {
+    static let idleColor = Color.secondary.opacity(0.45)
+    var color: Color {
+        switch phase {
+        case .up: .green
+        case .done: wasUp && wantedPort != nil ? .orange : .green
+        case .failed: .red
+        default: Self.idleColor
         }
     }
 }

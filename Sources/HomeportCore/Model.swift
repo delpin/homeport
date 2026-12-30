@@ -15,11 +15,13 @@ public struct Command: Codable, Equatable, Identifiable, Sendable {
     public var portRun: String?
     /// По этому ответу узнаём сервер, который поднял кто-то другой.
     public var health: HealthCheck?
+    /// Звёздочка: команда видна в строке меню. nil — тот, кто прислал команду, про звёздочку не знает.
+    public var favorite: Bool?
 
     public init(id: String = newID(), title: String, run: String, folder: String? = nil, port: Int? = nil,
-                url: String? = nil, portRun: String? = nil, health: HealthCheck? = nil) {
+                url: String? = nil, portRun: String? = nil, health: HealthCheck? = nil, favorite: Bool? = nil) {
         self.id = id; self.title = title; self.run = run; self.folder = folder; self.port = port
-        self.url = url; self.portRun = portRun; self.health = health
+        self.url = url; self.portRun = portRun; self.health = health; self.favorite = favorite
     }
 }
 

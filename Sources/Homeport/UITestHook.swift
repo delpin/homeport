@@ -99,6 +99,17 @@ enum UITestHook {
             menu.cancelTracking()
             menu.performActionForItem(at: index)
             return "ok"
+        case "tray": app.tray.toggle(); return "ok"
+        case "trayKey":
+            let before = NSApp.isActive
+            app.tray.window?.makeKey()
+            return "клавиши у панели: \(app.tray.window?.isKeyWindow ?? false), программа активна: \(before) → \(NSApp.isActive)"
+        case "trayIcon":
+            // Окном значка владеет система, поэтому снимаем не окно, а сам рисунок.
+            guard let button = app.tray.button, let rep = button.bitmapImageRepForCachingDisplay(in: button.bounds) else { return "нет значка" }
+            button.cacheDisplay(in: button.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: order["path"] as? String ?? ""))
+            return "\(button.title) \(button.window?.frame ?? .zero) панель \(app.tray.window?.frame ?? .zero)"
         case "close": app.window.performClose(nil); return "\(app.window.isVisible)"
         case "reopen": return "\(app.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false))"
         case "records":

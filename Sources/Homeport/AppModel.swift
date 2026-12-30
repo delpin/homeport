@@ -55,6 +55,10 @@ final class AppModel: ObservableObject {
     @Published var collapsed = Set(prefs.stringArray(forKey: "collapsed") ?? []) {
         didSet { prefs.set(Array(collapsed), forKey: "collapsed") }
     }
+    /// Свёрнутые проекты в панели строки меню.
+    @Published var trayCollapsed = Set(prefs.stringArray(forKey: "trayCollapsed") ?? []) {
+        didSet { prefs.set(Array(trayCollapsed), forKey: "trayCollapsed") }
+    }
     /// Запуск или команда, чей лог открыт.
     @Published var selected: String?
     @Published var logOpen = false
@@ -130,18 +134,32 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// То же для тех, кто ждёт ответ на месте.
+    func ask(_ request: Request) async throws -> Response {
+        try await withCheckedThrowingContinuation { answer in
+            actions.async { answer.resume(with: Result { try Client().call(request) }) }
+        }
+    }
+
     func show(_ error: Error) {
         question = Question(title: L("Something went wrong", "Не получилось", "操作失败"), text: error.localizedDescription, answers: [])
     }
 
     // MARK: Запуск и остановка
 
-    func start(_ command: Command, in place: String?, kill: ProcRef? = nil) {
+    func launch(_ state: CommandState, in place: String?, showLog: Bool = true) {
+        // Держатель уже известен: спрашиваем сразу, служба всё равно откажет.
+        if let holder = state.blocker(in: place), let port = state.command.port {
+            askAboutPort(state.command, place, PortBusy(port: port, holder: holder))
+        } else { start(state.command, in: place, showLog: showLog) }
+    }
+
+    func start(_ command: Command, in place: String?, kill: ProcRef? = nil, showLog: Bool = true) {
         let before = (selected, logOpen)
-        select(command.id)
+        if showLog { select(command.id) }
         send(Request("start", id: command.id, kill: kill, place: place), busy: command.id, failed: { error in
             // Запуска не было, показывать пустой лог незачем.
-            if self.selected == command.id { (self.selected, self.logOpen) = before }
+            if showLog, self.selected == command.id { (self.selected, self.logOpen) = before }
             if let busy = error as? PortBusy { self.askAboutPort(command, place, busy) } else { self.show(error) }
         })
     }
@@ -177,6 +195,7 @@ final class AppModel: ObservableObject {
             answers.append(.init(title: L("Stop It and Start", "Погасить и запустить", "停止并启动"), destructive: true) { self.start(command, in: place, kill: ref) })
         }
         if let project = snapshot.projects.first(where: { $0.commands.contains { $0.id == command.id } }) {
+            show(project, place) // спросить могли из строки меню, а вопрос появится в окне
             answers.append(.init(title: L("Another Port…", "Другой порт…", "其他端口…")) { self.sheet = .instance(project, command, place: place) })
         }
         question = Question(title: L(
@@ -241,6 +260,8 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: Список
+
+    func setFavorite(_ command: Command, _ on: Bool) { send(Request("favorite", id: command.id, on: on)) }
 
     func add(paths: [String]) {
         guard let path = paths.first else { return }

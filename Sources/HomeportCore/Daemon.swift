@@ -106,11 +106,16 @@ public final class Daemon {
         }
     }
 
-    private func handle(_ r: Request) throws -> Response {
+    func handle(_ r: Request) throws -> Response {
         var out = Response()
         func id() throws -> String {
             guard let id = r.id else { throw HomeportError(L("Nothing to work with was given", "Не указано, с чем работать", "未指定操作对象")) }
             return id
+        }
+        func port() throws -> Int {
+            let port = r.port ?? 0
+            try Engine.checkPort(port)
+            return port
         }
         switch r.method {
         case "hello", "retire":
@@ -129,6 +134,21 @@ public final class Daemon {
             out.command = try engine.save(command: command, in: try id())
         case "deleteCommand":
             out.projectRemoved = try engine.deleteCommand(try id())
+        case "favorite":
+            try engine.setFavorite(try id(), r.on ?? true)
+        case "port":
+            out.holder = engine.holder(of: try port())
+        case "freePort":
+            let number = try port()
+            // Гасим только того, кого человек видел перед щелчком.
+            guard let ref = r.kill, let holder = engine.holder(of: number)?.proc, holder == ref else { throw HomeportError(L(
+                "Port \(number) is held by another process now. Check again",
+                "Порт \(number) держит уже другой процесс. Проверьте ещё раз",
+                "端口 \(number) 现在由另一个进程占用，请重新检查")) }
+            try freePort(ref)
+            // Сторож вроде nodemon или launchd мог поднять сервер заново. Тогда отвечаем, кто держит порт теперь.
+            usleep(700_000)
+            out.holder = engine.holder(of: number)
         case "draft":
             out.draft = try PackageFile.draft(for: expandPath(r.path ?? ""))
         case "preview":
