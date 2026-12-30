@@ -6,15 +6,17 @@
 
 **There's no place like 127.0.0.1**
 
-A home port for your localhost: start, stop and watch every dev server and git worktree<br>
-from one native Mac app, shared with your AI agents over MCP.
+The dev server manager built for working with AI agents.<br>
+You and Claude Code, Codex or Cursor share one list of servers, ports, logs and git worktrees:<br>
+you in a native Mac app, they over MCP.
 
 [![CI](https://github.com/delpin/homeport/actions/workflows/ci.yml/badge.svg)](https://github.com/delpin/homeport/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/delpin/homeport)](https://github.com/delpin/homeport/releases/latest)
+[![MCP server](https://img.shields.io/badge/MCP-server%20inside-8A2BE2)](#mcp-for-ai-agents)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue)
 [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[Install](#install) · [What it does](#what-it-does) · [MCP](#mcp-for-ai-agents) · [Architecture](#architecture) · [По-русски](README.ru.md)
+[For AI agents](#made-for-ai-agents) · [Install](#install) · [What it does](#what-it-does) · [MCP](#mcp-for-ai-agents) · [Architecture](#architecture) · [По-русски](README.ru.md)
 
 <img src="docs/demo.gif" width="820" alt="An agent starts two branches and runs the tests over MCP while the Homeport window updates live">
 
@@ -28,11 +30,28 @@ You have six projects, four terminals and one question: **what is running on por
 
 Then AI agents arrive. Each one starts its own dev server in the background, in its own worktree, and forgets about it. A week later your Mac is hosting a small data centre.
 
-Homeport gives all of it one place to dock:
+Homeport gives all of it one place to dock. You see every server, its port, branch and log, and stop it with one click. Your agents see the same list and use the same processes.
 
-- **You** see every server, its port, its branch and its log, and stop it with one click.
-- **Your agents** see the same list and use the same processes, so they find the server that is already up instead of starting a fifth one.
-- **Nothing gets lost.** Stopping a command stops its whole process tree, including children that detached from the terminal.
+## Made for AI agents
+
+| Without Homeport | With Homeport |
+|---|---|
+| The agent runs `npm run dev &` and the process outlives the chat | It calls `start_command`, and the server appears in your window |
+| Port 3000 is busy, so the agent guesses: 3001, 3002, 3003… | It sees who holds the port and gets a free one with `new_instance` |
+| Five sessions start five copies of the same server | `list_commands` shows the one that is already running, with its link |
+| You paste stack traces from the terminal into the chat | The agent calls `read_log` and reads them itself |
+| Parallel agents in worktrees fight over one port | Each worktree runs its own instance on its own port, side by side |
+| The agent runs `kill -9` on whatever is in the way | Homeport lets it stop only what was started from Homeport. Anything else needs your click |
+
+**One command to connect, nothing to explain.** Homeport tells every agent how to behave when it connects: check the list first, start servers here rather than in the background, stop only your own. You don't have to write rules for it in `CLAUDE.md` or `AGENTS.md`.
+
+**One source of truth.** Structured answers with status, port and URL replace guesswork with `ps`, `lsof` and `curl`. The agent waits until the port is really open, so "running" means running.
+
+**You stay in control.** Whatever an agent starts, stops or adds shows up in the window at once, even if it was started by another session.
+
+```bash
+claude mcp add --scope user homeport -- "$(brew --prefix)/bin/homeport" mcp
+```
 
 ## Install
 
@@ -91,7 +110,7 @@ Your list and logs stay in `~/Library/Application Support/Homeport`. Delete that
 | 🔍 **"Port is busy", explained** | See which process holds the port and from which folder. Someone else's process is stopped only after you confirm |
 | 🧹 **Clean stop** | The whole process tree goes down and the port is free again |
 | 🔔 **Notifications** | A server is up (click to open it), tests passed, a command crashed |
-| 🤖 **MCP server inside** | Seven tools for Claude Code, Cursor, Codex and any other MCP client |
+| 🤖 **MCP server inside** | Seven tools for Claude Code, Codex, Cursor and any other MCP client. Works even when the window is closed |
 
 ### Add a project in ten seconds
 
@@ -120,7 +139,7 @@ Not a Node project? Add any command by hand: a name, a folder, a shell line and,
 
 ## MCP for AI agents
 
-Connect once, and every session shares the same servers.
+Connect once, and every session of every agent shares the same servers.
 
 **Claude Code**
 
