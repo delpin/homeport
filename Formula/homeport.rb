@@ -1,14 +1,14 @@
 class Homeport < Formula
   desc "Start, stop and watch local dev servers from one Mac app, shared over MCP"
   homepage "https://github.com/delpin/homeport"
-  url "https://github.com/delpin/homeport/archive/refs/tags/v1.0.1.tar.gz"
-  sha256 "7916b5daba8c0bf7eb3ea88f5ebdd1ce10bee7feb384ad36614280938ed6b79c"
+  url "https://github.com/delpin/homeport/archive/refs/tags/v1.1.0.tar.gz"
+  sha256 "c244313d3d5ca8815d8d124f510e0c273ba656a210f5ca3e0825c4ea57c66846"
   license "MIT"
   head "https://github.com/delpin/homeport.git", branch: "main"
 
   bottle do
-    root_url "https://github.com/delpin/homeport/releases/download/v1.0.1"
-    sha256 cellar: :any_skip_relocation, all: "100ace2f7a934b6b1510261773a51062149cfca569e2b8f7f7d1301bdcad475e"
+    root_url "https://github.com/delpin/homeport/releases/download/v1.1.0"
+    sha256 cellar: :any_skip_relocation, all: "62aa6cc19cb08262b70f70fbc4eb3af9f655ba08c634c85ef2e1ff26431be87d"
   end
 
   depends_on macos: :sonoma
