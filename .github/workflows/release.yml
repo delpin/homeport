@@ -19,7 +19,11 @@ jobs:
           ref: main
       - run: git checkout -q "$GITHUB_SHA"
       - run: ./scripts/build.sh --universal --zip
-      - run: gh release create "$VERSION" build/Homeport.zip build/homeport-*.bottle.tar.gz --title "Homeport ${VERSION#v}" --generate-notes
+      # What changed is written by hand in docs/releases/<tag>.md, GitHub adds the link to the full diff below it.
+      - run: |
+          notes="docs/releases/$VERSION.md"
+          [ -f "$notes" ] || notes=/dev/null
+          gh release create "$VERSION" build/Homeport.zip build/homeport-*.bottle.tar.gz --title "Homeport ${VERSION#v}" --notes-file "$notes" --generate-notes
       - name: Update the Homebrew formula
         run: |
           url="https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$VERSION.tar.gz"

@@ -121,7 +121,13 @@ Click the star next to a command, and it appears under the anchor in the menu ba
 
 <img src="docs/en/tray.png" width="340" alt="Menu bar panel: favourite commands by project with ports and start and stop buttons, other running commands, a field to free a port">
 
-Something unknown sits on your port? Type the number, see which process holds it and stop it.
+- **Start and stop** a favourite or any of its copies with one click. The number next to the anchor shows how many commands are running.
+- **Click a port** to open the site, **click a name** to see its log in the window.
+- **Also running** lists everything else, including what your agents have started.
+- **Free a port.** Something unknown sits on it? Type the number, see which process holds it and from which folder, and stop it. If a watchdog brings the process back, the panel tells you.
+- **Stop All** stops everything started from Homeport, after asking once.
+
+The anchor is there while Homeport is running, even with the window closed.
 
 ### Add a project in ten seconds
 
@@ -262,7 +268,7 @@ swift test --parallel      # tests use their own list and never touch yours
 
 Every text in the app is written in three languages side by side, `L("Stop", "Остановить", "停止")`, so a missing translation does not compile. To see the window in another language, run `build/Homeport.app/Contents/MacOS/Homeport -AppleLanguages "(zh-Hans)"`.
 
-A release is a tag: `git tag v1.2.3 && git push origin v1.2.3`. GitHub Actions builds the app, publishes it and updates the Homebrew formula.
+A release is a tag: `git tag v1.2.3 && git push origin v1.2.3`. GitHub Actions builds the app, publishes it and updates the Homebrew formula. Describe the changes in `docs/releases/v1.2.3.md` before tagging, and they become the release notes.
 
 Ideas, bugs and pull requests are welcome in [issues](https://github.com/delpin/homeport/issues).
 

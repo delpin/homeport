@@ -121,7 +121,13 @@ brew uninstall homeport && rm -rf ~/Applications/Homeport.app
 
 <img src="docs/zh/tray.png" width="340" alt="菜单栏面板：按项目分组的收藏命令及其端口和启动、停止按钮，其他正在运行的命令，以及用于释放端口的输入框">
 
-端口被陌生进程占用？输入端口号，查看是哪个进程，然后停止它。
+- **启动和停止**：点按一次即可操作收藏的命令或它的任意副本。船锚旁的数字表示正在运行的命令数量。
+- **点按端口**打开网站，**点按名称**在窗口中查看日志。
+- **其他运行中**列出其余所有命令，包括智能体启动的命令。
+- **释放端口**：端口被陌生进程占用？输入端口号，查看是哪个进程、来自哪个文件夹，然后停止它。如果进程又被自动拉起，面板会告诉你。
+- **全部停止**会停止从 Homeport 启动的所有命令，并会先询问一次。
+
+只要 Homeport 在运行，船锚图标就会显示，即使窗口已关闭。
 
 ### 十秒添加一个项目
 
@@ -262,7 +268,7 @@ swift test --parallel      # 测试使用自己的列表，不会改动你的
 
 应用中的每条文本都同时写有三种语言：`L("Stop", "Остановить", "停止")`，缺少翻译就无法通过编译。要查看其他语言的窗口，请运行 `build/Homeport.app/Contents/MacOS/Homeport -AppleLanguages "(en)"`。
 
-发布版本就是打标签：`git tag v1.2.3 && git push origin v1.2.3`。GitHub Actions 会构建应用、发布版本并更新 Homebrew formula。
+发布版本就是打标签：`git tag v1.2.3 && git push origin v1.2.3`。GitHub Actions 会构建应用、发布版本并更新 Homebrew formula。打标签前，请在 `docs/releases/v1.2.3.md` 中写明改动，它会成为发布说明。
 
 欢迎在 [issues](https://github.com/delpin/homeport/issues) 中提出想法、报告问题或提交 pull request。
 
