@@ -15,7 +15,10 @@ case "import":
         let client = Client()
         for project in try JSONDecoder().decode([Project].self, from: data) {
             try client.call(Request("saveProject", project: project))
-            print("Добавлен проект «\(project.name)»: команд \(project.commands.count)")
+            print(L(
+                "Added project “\(project.name)”, commands: \(project.commands.count)",
+                "Добавлен проект «\(project.name)»: команд \(project.commands.count)",
+                "已添加项目“\(project.name)”，命令数：\(project.commands.count)"))
         }
     } catch {
         FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))

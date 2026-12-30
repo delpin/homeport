@@ -1,0 +1,6 @@
+"CFBundleName" = "Homeport";
+"CFBundleDisplayName" = "Homeport";
+"NSDesktopFolderUsageDescription" = "Homeport runs projects that are stored on your desktop.";
+"NSDocumentsFolderUsageDescription" = "Homeport needs access to run projects from this folder.";
+"NSDownloadsFolderUsageDescription" = "Homeport needs access to run projects from this folder.";
+"Project folder" = "Project folder";

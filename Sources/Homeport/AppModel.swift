@@ -131,7 +131,7 @@ final class AppModel: ObservableObject {
     }
 
     func show(_ error: Error) {
-        question = Question(title: "Не получилось", text: error.localizedDescription, answers: [])
+        question = Question(title: L("Something went wrong", "Не получилось", "操作失败"), text: error.localizedDescription, answers: [])
     }
 
     // MARK: Запуск и остановка
@@ -156,9 +156,12 @@ final class AppModel: ObservableObject {
     func stop(_ run: Run, _ command: Command) {
         if run.external && !run.ours {
             question = Question(
-                title: "Погасить сервер на порту \(run.port ?? 0)?",
-                text: "Это «\(command.title)», но запущен он не из приложения: процесс \(run.leader.pid). Тот, кто им пользуется, потеряет соединение.",
-                answers: [.init(title: "Погасить", destructive: true) {
+                title: L("Stop the server on port \(run.port ?? 0)?", "Погасить сервер на порту \(run.port ?? 0)?", "停止端口 \(run.port ?? 0) 上的服务器？"),
+                text: L(
+                    "This is “\(command.title)”, but it was not started from Homeport: process \(run.leader.pid). Whoever is using it will lose the connection.",
+                    "Это «\(command.title)», но запущен он не из приложения: процесс \(run.leader.pid). Тот, кто им пользуется, потеряет соединение.",
+                    "这是“\(command.title)”，但不是从 Homeport 启动的：进程 \(run.leader.pid)。正在使用它的程序将断开连接。"),
+                answers: [.init(title: L("Stop", "Погасить", "停止"), destructive: true) {
                     self.send(Request("stop", id: run.id, kill: run.leader), busy: run.id)
                 }])
             return
@@ -171,12 +174,15 @@ final class AppModel: ObservableObject {
         let holder = busy.holder
         var answers: [Question.Answer] = []
         if let ref = holder.proc {
-            answers.append(.init(title: "Погасить и запустить", destructive: true) { self.start(command, in: place, kill: ref) })
+            answers.append(.init(title: L("Stop It and Start", "Погасить и запустить", "停止并启动"), destructive: true) { self.start(command, in: place, kill: ref) })
         }
         if let project = snapshot.projects.first(where: { $0.commands.contains { $0.id == command.id } }) {
-            answers.append(.init(title: "Другой порт…") { self.sheet = .instance(project, command, place: place) })
+            answers.append(.init(title: L("Another Port…", "Другой порт…", "其他端口…")) { self.sheet = .instance(project, command, place: place) })
         }
-        question = Question(title: "Порт \(busy.port) занят", text: "Его держит \(holder.summary).", answers: answers)
+        question = Question(title: L(
+            "Port \(busy.port) is busy",
+            "Порт \(busy.port) занят",
+            "端口 \(busy.port) 已被占用"), text: L("It is held by \(holder.summary).", "Его держит \(holder.summary).", "占用者：\(holder.summary)。"), answers: answers)
     }
 
     func open(_ command: Command, _ run: Run) {
@@ -201,9 +207,12 @@ final class AppModel: ObservableObject {
     func askInstall(_ project: ProjectState, _ place: String?) {
         let working = project.activeCount(in: place)
         guard working > 0 else { return git(GitOp(.install), project, place) }
-        question = Question(title: "Поставить зависимости при работающих командах?",
-                            text: "Здесь работает команд: \(working). Установка заменяет node_modules, и они могут упасть.",
-                            answers: [.init(title: "Поставить") { self.git(GitOp(.install), project, place) }])
+        question = Question(title: L("Install dependencies while commands are running?", "Поставить зависимости при работающих командах?", "有命令正在运行，仍要安装依赖吗？"),
+                            text: L(
+                                "Commands running here: \(working). Installing replaces node_modules, and they may crash.",
+                                "Здесь работает команд: \(working). Установка заменяет node_modules, и они могут упасть.",
+                                "此处正在运行的命令：\(working) 个。安装会替换 node_modules，可能导致它们崩溃。"),
+                            answers: [.init(title: L("Install", "Поставить", "安装")) { self.git(GitOp(.install), project, place) }])
     }
 
     func askRemoveWorktree(_ project: ProjectState, _ place: GitPlace) {
@@ -213,12 +222,22 @@ final class AppModel: ObservableObject {
     }
 
     private func askRemove(_ project: ProjectState, _ place: GitPlace, usage: [String]) {
-        var text = "Папка \(shortPath(place.path)) удалится вместе с node_modules и файлами .env, вернуть их нельзя."
-        if let branch = place.branch { text += " Ветка \(branch) и её коммиты останутся." }
-        if place.changed > 0 { text += "\n\nНезакоммиченных файлов: \(place.changed). С ними удаление не пройдёт." }
-        if !usage.isEmpty { text += "\n\nВ папке сейчас работают: \(usage.prefix(6).joined(separator: ", "))." }
-        question = Question(title: "Удалить worktree «\((place.path as NSString).lastPathComponent)»?", text: text,
-                            answers: [.init(title: "Удалить", destructive: true) { self.git(GitOp(.removeWorktree), project, place.path) }])
+        let name = (place.path as NSString).lastPathComponent
+        var text = L(
+            "Folder \(shortPath(place.path)) will be deleted together with node_modules and .env files. They cannot be recovered.",
+            "Папка \(shortPath(place.path)) удалится вместе с node_modules и файлами .env, вернуть их нельзя.",
+            "文件夹 \(shortPath(place.path)) 将连同 node_modules 和 .env 文件一起删除，无法恢复。")
+        if let branch = place.branch { text += L(" Branch \(branch) and its commits will stay.", " Ветка \(branch) и её коммиты останутся.", "分支 \(branch) 及其提交会保留。") }
+        if place.changed > 0 { text += L(
+            "\n\nUncommitted files: \(place.changed). The worktree cannot be removed while they are there.",
+            "\n\nНезакоммиченных файлов: \(place.changed). С ними удаление не пройдёт.",
+            "\n\n未提交的文件：\(place.changed) 个。有这些文件时无法删除。") }
+        if !usage.isEmpty {
+            let names = usage.prefix(6).joined(separator: ", ")
+            text += L("\n\nRunning in this folder now: \(names).", "\n\nВ папке сейчас работают: \(names).", "\n\n此文件夹中正在运行：\(names)。")
+        }
+        question = Question(title: L("Remove the worktree “\(name)”?", "Удалить worktree «\(name)»?", "删除 worktree“\(name)”？"), text: text,
+                            answers: [.init(title: L("Delete", "Удалить", "删除"), destructive: true) { self.git(GitOp(.removeWorktree), project, place.path) }])
     }
 
     // MARK: Список
@@ -236,8 +255,11 @@ final class AppModel: ObservableObject {
                     case .failure(let error):
                         var isDir: ObjCBool = false
                         let isFolder = FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
-                        self.question = Question(title: "Команд не нашёл", text: error.localizedDescription + ".", answers: isFolder ? [
-                            .init(title: "Завести вручную…") { self.newCommand(folder: path) },
+                        self.question = Question(title: L(
+                            "No commands found",
+                            "Команд не нашёл",
+                            "没有找到命令"), text: error.localizedDescription + L(".", ".", "。"), answers: isFolder ? [
+                            .init(title: L("Add Manually…", "Завести вручную…", "手动添加…")) { self.newCommand(folder: path) },
                         ] : [])
                     }
                 }
@@ -249,8 +271,8 @@ final class AppModel: ObservableObject {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
-        panel.message = "Папка проекта или package.json"
-        panel.prompt = "Выбрать"
+        panel.message = L("Project folder or package.json", "Папка проекта или package.json", "项目文件夹或 package.json")
+        panel.prompt = L("Choose", "Выбрать", "选择")
         panel.begin { answer in
             if answer == .OK, let url = panel.url { self.add(paths: [url.path]) }
         }
@@ -266,25 +288,34 @@ final class AppModel: ObservableObject {
 
     func askDelete(_ command: Command, in project: ProjectState) {
         let last = project.commands.count == 1
-        question = Question(title: "Удалить «\(command.title)»?",
-                            text: "Команда пропадёт из списка, файлы проекта останутся."
-                                + (last ? " Она последняя, поэтому вместе с ней уйдёт и проект «\(project.name)»." : ""),
-                            answers: [.init(title: "Удалить", destructive: true) { self.send(Request("deleteCommand", id: command.id)) }])
+        question = Question(title: L("Delete “\(command.title)”?", "Удалить «\(command.title)»?", "删除“\(command.title)”？"),
+                            text: L(
+                                "The command will disappear from the list, the project files will stay.",
+                                "Команда пропадёт из списка, файлы проекта останутся.",
+                                "命令会从列表中移除，项目文件会保留。")
+                                + (last ? L(
+                                    " It is the last one, so the project “\(project.name)” will go with it.",
+                                    " Она последняя, поэтому вместе с ней уйдёт и проект «\(project.name)».",
+                                    "这是最后一个命令，因此项目“\(project.name)”也会一并移除。") : ""),
+                            answers: [.init(title: L("Delete", "Удалить", "删除"), destructive: true) { self.send(Request("deleteCommand", id: command.id)) }])
     }
 
     func askDelete(_ project: ProjectState) {
-        question = Question(title: "Удалить проект «\(project.name)»?",
-                            text: "Из списка пропадут его команды: \(project.commands.count). Файлы проекта останутся.",
-                            answers: [.init(title: "Удалить", destructive: true) { self.send(Request("deleteProject", id: project.id)) }])
+        question = Question(title: L("Delete the project “\(project.name)”?", "Удалить проект «\(project.name)»?", "删除项目“\(project.name)”？"),
+                            text: L(
+                                "Its commands will disappear from the list: \(project.commands.count). The project files will stay.",
+                                "Из списка пропадут его команды: \(project.commands.count). Файлы проекта останутся.",
+                                "它的命令会从列表中移除：\(project.commands.count) 个。项目文件会保留。"),
+                            answers: [.init(title: L("Delete", "Удалить", "删除"), destructive: true) { self.send(Request("deleteProject", id: project.id)) }])
     }
 }
 
 extension Holder {
     var summary: String {
         var text = name
-        if let pid = proc?.pid { text += " (процесс \(pid))" }
-        if let owner { return text + ", это «\(owner)»" }
-        if let folder, folder != "/" { text += " из папки \(shortPath(folder))" }
-        return text + (ours ? "" : ". Он запущен не из приложения")
+        if let pid = proc?.pid { text += L(" (process \(pid))", " (процесс \(pid))", "（进程 \(pid)）") }
+        if let owner { return text + L(", this is “\(owner)”", ", это «\(owner)»", "，即“\(owner)”") }
+        if let folder, folder != "/" { text += L(" from \(shortPath(folder))", " из папки \(shortPath(folder))", "，位于 \(shortPath(folder))") }
+        return text + (ours ? "" : L(". It was not started from Homeport", ". Он запущен не из приложения", "。它不是从 Homeport 启动的"))
     }
 }

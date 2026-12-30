@@ -9,7 +9,7 @@ final class GitTests: XCTestCase {
     var project: Project!
 
     override func setUpWithError() throws {
-        _ = EngineTests.home
+        _ = EngineTests.home; Language.process = .ru
         try? FileManager.default.removeItem(atPath: EngineTests.home)
         root = Git.real(NSTemporaryDirectory()) + "/homeport-git-\(newID())"
         try sh("""

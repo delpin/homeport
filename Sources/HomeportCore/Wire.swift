@@ -19,6 +19,8 @@ public struct Request: Codable, Sendable {
     /// Worktree; nil — папка проекта.
     public var place: String?
     public var git: GitOp?
+    /// На каком языке отвечать.
+    public var lang: String? = Language.current.rawValue
     public init(_ method: String, id: String? = nil, project: Project? = nil, command: Command? = nil, path: String? = nil,
                 port: Int? = nil, extra: Bool? = nil, kill: ProcRef? = nil, from: Int? = nil, since: Int64? = nil, wait: Double? = nil,
                 place: String? = nil, git: GitOp? = nil) {
@@ -57,7 +59,10 @@ enum Socket {
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
         let bytes = Array(path.utf8) + [0]
-        guard bytes.count <= MemoryLayout.size(ofValue: addr.sun_path) else { throw HomeportError("Слишком длинный путь к сокету") }
+        guard bytes.count <= MemoryLayout.size(ofValue: addr.sun_path) else { throw HomeportError(L(
+            "The socket path is too long",
+            "Слишком длинный путь к сокету",
+            "套接字路径过长")) }
         withUnsafeMutableBytes(of: &addr.sun_path) { $0.copyBytes(from: bytes) }
         addr.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
         return addr
@@ -133,13 +138,16 @@ public final class Client {
                 if let line = reader?.next() { return try JSONDecoder().decode(Response.self, from: line) }
                 disconnect()
                 let readOnly = ["state", "log", "preview", "draft", "hello", "changes", "branches", "usage"].contains(request.method)
-                if !readOnly { throw HomeportError("Служба оборвала связь. Проверьте состояние и повторите") }
+                if !readOnly { throw HomeportError(L(
+                    "The service dropped the connection. Check the state and try again",
+                    "Служба оборвала связь. Проверьте состояние и повторите",
+                    "服务断开了连接，请检查状态后重试")) }
             } else {
                 disconnect()
             }
             if attempt == 1 { break }
         }
-        throw HomeportError("Служба не отвечает")
+        throw HomeportError(L("The service is not responding", "Служба не отвечает", "服务没有响应"))
     }
 
     private func disconnect() {
@@ -163,7 +171,10 @@ public final class Client {
             for _ in 0..<50 where !tryConnect() { usleep(100_000) }
             if fd >= 0 { return }
         }
-        throw HomeportError("Не удалось запустить службу. Журнал: \(shortPath(Paths.daemonLog))")
+        throw HomeportError(L(
+            "Could not start the service. Log: \(shortPath(Paths.daemonLog))",
+            "Не удалось запустить службу. Журнал: \(shortPath(Paths.daemonLog))",
+            "无法启动服务，日志：\(shortPath(Paths.daemonLog))"))
     }
 
     private func tryConnect() -> Bool {
@@ -182,7 +193,10 @@ public final class Client {
     /// Служба отвязывается через промежуточный процесс, чтобы закрытие окна или сессии Claude её не задело.
     static func launchDaemon() throws {
         try Paths.prepare()
-        guard let program = Bundle.main.executablePath else { throw HomeportError("Не нашёл свою программу") }
+        guard let program = Bundle.main.executablePath else { throw HomeportError(L(
+            "Could not find the app’s own executable",
+            "Не нашёл свою программу",
+            "找不到应用自身的可执行文件")) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: program)
         process.arguments = ["daemon", "--detach"]

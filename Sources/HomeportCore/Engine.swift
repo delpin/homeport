@@ -38,7 +38,7 @@ public final class Engine {
             do { projects = try JSONDecoder().decode([Project].self, from: data) } catch {
                 // Испорченный список не затираем, а откладываем рядом.
                 let backup = Paths.projects.deletingLastPathComponent()
-                    .appendingPathComponent("projects-повреждён-\(Int(Date().timeIntervalSince1970)).json")
+                    .appendingPathComponent("projects-damaged-\(Int(Date().timeIntervalSince1970)).json")
                 try FileManager.default.moveItem(at: Paths.projects, to: backup)
             }
         }
@@ -148,7 +148,7 @@ public final class Engine {
             var project = project
             project.name = project.name.trimmingCharacters(in: .whitespacesAndNewlines)
             project.folder = expandPath(project.folder)
-            guard !project.name.isEmpty else { throw HomeportError("Дайте проекту название") }
+            guard !project.name.isEmpty else { throw HomeportError(L("Give the project a name", "Дайте проекту название", "请为项目命名")) }
             try Self.checkFolder(project.folder)
             project.commands = try project.commands.map { try Self.clean($0, projectFolder: project.folder) }
             if let index = projects.firstIndex(where: { $0.id == project.id }) {
@@ -165,10 +165,13 @@ public final class Engine {
 
     public func deleteProject(_ id: String) throws {
         try queue.sync {
-            guard let index = projects.firstIndex(where: { $0.id == id }) else { throw HomeportError("Такого проекта нет") }
+            guard let index = projects.firstIndex(where: { $0.id == id }) else { throw HomeportError(L("No such project", "Такого проекта нет", "没有这个项目")) }
             for command in projects[index].commands { try checkStopped(command) }
             for command in projects[index].commands { try forget(command) }
-            if runs.contains(where: { $0.commandId == Self.gitId(id) && $0.phase.isActive }) { throw HomeportError("Дождитесь окончания действия с git") }
+            if runs.contains(where: { $0.commandId == Self.gitId(id) && $0.phase.isActive }) { throw HomeportError(L(
+                "Wait for the git action to finish",
+                "Дождитесь окончания действия с git",
+                "请等待 git 操作完成")) }
             drop { $0.commandId == Self.gitId(id) }
             projects.remove(at: index)
             try saveProjects()
@@ -177,7 +180,7 @@ public final class Engine {
 
     public func save(command: Command, in projectId: String) throws -> Command {
         try queue.sync {
-            guard let p = projects.firstIndex(where: { $0.id == projectId }) else { throw HomeportError("Такого проекта нет") }
+            guard let p = projects.firstIndex(where: { $0.id == projectId }) else { throw HomeportError(L("No such project", "Такого проекта нет", "没有这个项目")) }
             let command = try Self.clean(command, projectFolder: projects[p].folder)
             if let c = projects[p].commands.firstIndex(where: { $0.id == command.id }) {
                 projects[p].commands[c] = command
@@ -194,7 +197,7 @@ public final class Engine {
     @discardableResult
     public func deleteCommand(_ id: String) throws -> Bool {
         try queue.sync {
-            guard let (p, c) = find(id) else { throw HomeportError("Такой команды нет") }
+            guard let (p, c) = find(id) else { throw HomeportError(L("No such command", "Такой команды нет", "没有这个命令")) }
             try forget(projects[p].commands[c])
             projects[p].commands.remove(at: c)
             let empty = projects[p].commands.isEmpty
@@ -207,7 +210,7 @@ public final class Engine {
     private static func checkFolder(_ path: String) throws {
         var isDir: ObjCBool = false
         guard path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else {
-            throw HomeportError("Папки «\(shortPath(path))» нет")
+            throw HomeportError(L("Folder “\(shortPath(path))” does not exist", "Папки «\(shortPath(path))» нет", "文件夹“\(shortPath(path))”不存在"))
         }
     }
 
@@ -217,25 +220,34 @@ public final class Engine {
             return value?.isEmpty == false ? value : nil
         }
         var command = command
-        guard let title = text(command.title) else { throw HomeportError("Дайте команде название") }
-        guard let run = text(command.run) else { throw HomeportError("Напишите, что запускать") }
+        guard let title = text(command.title) else { throw HomeportError(L("Give the command a name", "Дайте команде название", "请为命令命名")) }
+        guard let run = text(command.run) else { throw HomeportError(L("Enter what to run", "Напишите, что запускать", "请填写要运行的命令")) }
         command.title = title; command.run = run
         command.folder = text(command.folder).map(expandPath)
         if command.folder == projectFolder { command.folder = nil }
         if let folder = command.folder { try checkFolder(folder) }
         command.url = text(command.url); command.portRun = text(command.portRun)
         if let port = command.port { try checkPort(port) }
-        if command.port == nil, run.contains("{port}") { throw HomeportError("В команде есть {port}: укажите порт") }
+        if command.port == nil, run.contains("{port}") { throw HomeportError(L(
+            "The command contains {port}: set a port",
+            "В команде есть {port}: укажите порт",
+            "命令中包含 {port}：请填写端口")) }
         if let portRun = command.portRun, !portRun.contains("{port}") {
-            throw HomeportError("В команде для другого порта должно быть {port}")
+            throw HomeportError(L("The command for another port must contain {port}", "В команде для другого порта должно быть {port}", "用于其他端口的命令必须包含 {port}"))
         }
-        if let url = command.url, URL(string: url)?.scheme == nil { throw HomeportError("Адрес должен начинаться с http://") }
+        if let url = command.url, URL(string: url)?.scheme == nil { throw HomeportError(L(
+            "The address must start with http://",
+            "Адрес должен начинаться с http://",
+            "地址必须以 http:// 开头")) }
         if let health = command.health, URL(string: health.url)?.host == nil { command.health = nil }
         return command
     }
 
     private static func checkPort(_ port: Int) throws {
-        guard (1...65535).contains(port) else { throw HomeportError("Порт должен быть числом от 1 до 65535") }
+        guard (1...65535).contains(port) else { throw HomeportError(L(
+            "The port must be a number from 1 to 65535",
+            "Порт должен быть числом от 1 до 65535",
+            "端口必须是 1 到 65535 之间的数字")) }
     }
 
     private func find(_ commandId: String) -> (Int, Int)? {
@@ -247,7 +259,7 @@ public final class Engine {
 
     private func checkStopped(_ command: Command) throws {
         if runs.contains(where: { $0.commandId == command.id && $0.phase.isActive }) {
-            throw HomeportError("«\(command.title)» работает. Сначала остановите её")
+            throw HomeportError(L("“\(command.title)” is running. Stop it first", "«\(command.title)» работает. Сначала остановите её", "“\(command.title)”正在运行，请先停止"))
         }
     }
 
@@ -276,7 +288,7 @@ public final class Engine {
         let folder = command.folder ?? projects[p].folder
         guard let place else { return folder }
         guard let state = git.state(projects[p].folder), state.worktrees.contains(where: { $0.path == place }) else {
-            throw HomeportError("Такого worktree у проекта нет")
+            throw HomeportError(L("The project has no such worktree", "Такого worktree у проекта нет", "项目中没有这个 worktree"))
         }
         return try Git.mapped(folder, from: state.here.path, to: place)
     }
@@ -284,7 +296,7 @@ public final class Engine {
     /// Как будет выглядеть запуск на другом порту. nil в port — подобрать случайный.
     public func preview(_ commandId: String, place: String? = nil, port: Int?) throws -> (port: Int, line: PortLine) {
         let (command, folder, chosen) = try queue.sync {
-            guard let (p, c) = find(commandId) else { throw HomeportError("Такой команды нет") }
+            guard let (p, c) = find(commandId) else { throw HomeportError(L("No such command", "Такой команды нет", "没有这个命令")) }
             let command = projects[p].commands[c]
             return (command, try self.folder(p, command, place: place), try port ?? randomPort())
         }
@@ -294,7 +306,7 @@ public final class Engine {
 
     private func randomPort() throws -> Int {
         let busy = Set(projects.flatMap { $0.commands.compactMap(\.port) } + runs.compactMap(\.wantedPort))
-        guard let port = FreePort.random(avoiding: busy) else { throw HomeportError("Не нашёл свободного порта") }
+        guard let port = FreePort.random(avoiding: busy) else { throw HomeportError(L("Could not find a free port", "Не нашёл свободного порта", "找不到空闲端口")) }
         return port
     }
 
@@ -302,12 +314,12 @@ public final class Engine {
         if let asked { try Self.checkPort(asked) }
         let instance = extra ? try preview(commandId, place: place, port: asked) : nil
         return try queue.sync {
-            guard let (p, c) = find(commandId) else { throw HomeportError("Такой команды нет") }
+            guard let (p, c) = find(commandId) else { throw HomeportError(L("No such command", "Такой команды нет", "没有这个命令")) }
             let command = projects[p].commands[c]
             let folder = try folder(p, command, place: place)
             func isMain(_ run: Run) -> Bool { run.commandId == command.id && !run.extra && run.place == place }
             if !extra, runs.contains(where: { isMain($0) && $0.phase.isActive }) {
-                throw HomeportError("«\(command.title)» уже работает")
+                throw HomeportError(L("“\(command.title)” is already running", "«\(command.title)» уже работает", "“\(command.title)”已在运行"))
             }
             try Self.checkFolder(folder)
 
@@ -350,13 +362,16 @@ public final class Engine {
     static func gitId(_ project: String) -> String { "git:" + project }
 
     private func repository(_ projectId: String) throws -> (Project, GitState) {
-        guard let project = queue.sync(execute: { projects.first { $0.id == projectId } }) else { throw HomeportError("Такого проекта нет") }
-        guard let state = git.refresh(project.folder) else { throw HomeportError("Проект не в git") }
+        guard let project = queue.sync(execute: { projects.first { $0.id == projectId } }) else { throw HomeportError(L(
+            "No such project",
+            "Такого проекта нет",
+            "没有这个项目")) }
+        guard let state = git.refresh(project.folder) else { throw HomeportError(L("The project is not in git", "Проект не в git", "项目不在 git 仓库中")) }
         return (project, state)
     }
 
     private func place(_ path: String?, _ state: GitState) throws -> GitPlace {
-        guard let place = state.place(path) else { throw HomeportError("Такого worktree у проекта нет") }
+        guard let place = state.place(path) else { throw HomeportError(L("The project has no such worktree", "Такого worktree у проекта нет", "项目中没有这个 worktree")) }
         return place
     }
 
@@ -384,23 +399,34 @@ public final class Engine {
         let (project, state): (Project, GitState)
         if op.kind == .install, path == nil {
             // Зависимости можно ставить и без git.
-            guard let found = queue.sync(execute: { projects.first { $0.id == projectId } }) else { throw HomeportError("Такого проекта нет") }
+            guard let found = queue.sync(execute: { projects.first { $0.id == projectId } }) else { throw HomeportError(L(
+                "No such project",
+                "Такого проекта нет",
+                "没有这个项目")) }
             project = found
             let bare = GitPlace(path: found.folder, head: "", isMain: true)
             state = git.state(found.folder) ?? GitState(here: bare, worktrees: [], mainRoot: found.folder)
         } else { (project, state) = try repository(projectId) }
         let place = try place(path, state)
-        if op.kind == .switch, path != nil { throw HomeportError("Ветку меняем только в основной папке: у worktree она своя") }
+        if op.kind == .switch, path != nil { throw HomeportError(L(
+            "Branches are switched only in the main folder: a worktree has its own",
+            "Ветку меняем только в основной папке: у worktree она своя",
+            "只能在主文件夹中切换分支：worktree 有自己的分支")) }
         let folder = try path.map { try Git.mapped(project.folder, from: state.here.path, to: $0) } ?? project.folder
         let plan = try Git.plan(op, state: state, place: place, projectFolder: folder, install: project.install)
 
         return try queue.sync {
             let id = Self.gitId(projectId)
             if let busy = runs.first(where: { $0.commandId == id && $0.phase.isActive && ($0.place == path || op.kind == .addWorktree || op.kind == .removeWorktree) }) {
-                throw HomeportError("Подождите: ещё идёт «\(busy.operation ?? "")»")
+                throw HomeportError(L("Wait: “\(busy.operation ?? "")” is still in progress",
+                                      "Подождите: ещё идёт «\(busy.operation ?? "")»",
+                                      "请稍候：“\(busy.operation ?? "")”仍在进行"))
             }
             if op.kind == .removeWorktree, runs.contains(where: { $0.place == path && $0.phase.isActive }) {
-                throw HomeportError("В этом worktree работают команды. Сначала остановите их")
+                throw HomeportError(L(
+                    "Commands are running in this worktree. Stop them first",
+                    "В этом worktree работают команды. Сначала остановите их",
+                    "此 worktree 中有命令正在运行，请先停止"))
             }
             let env = plan.env.merging(["GIT_TERMINAL_PROMPT": "0", "GIT_EDITOR": "true"]) { mine, _ in mine }
             var run = try launch(plan.line, shown: plan.shown, folder: plan.folder, env: env, port: nil, passPort: false)
@@ -426,7 +452,7 @@ public final class Engine {
     /// Гасит запуск вместе со всеми потомками. Окончания ждёт тик.
     public func stop(run id: String) throws {
         try queue.sync {
-            guard let index = runs.firstIndex(where: { $0.id == id }) else { throw HomeportError("Такого запуска нет") }
+            guard let index = runs.firstIndex(where: { $0.id == id }) else { throw HomeportError(L("No such run", "Такого запуска нет", "没有这次运行")) }
             guard runs[index].phase.isActive else { return }
             beginStop(index, table: ProcessTable.all())
             saveRuns()
@@ -445,7 +471,10 @@ public final class Engine {
     public func kill(holder ref: ProcRef, force: Bool = false) throws {
         try queue.sync {
             guard let proc = ProcessTable.one(ref.pid), proc.ref == ref, !proc.isZombie else { return }
-            guard proc.uid == getuid() else { throw HomeportError("«\(proc.name)» запущен другим пользователем, погасить его нельзя") }
+            guard proc.uid == getuid() else { throw HomeportError(L(
+                "“\(proc.name)” was started by another user and cannot be stopped",
+                "«\(proc.name)» запущен другим пользователем, погасить его нельзя",
+                "“\(proc.name)”由其他用户启动，无法停止")) }
             signal([ref], force ? SIGKILL : SIGTERM)
         }
     }
@@ -506,7 +535,7 @@ public final class Engine {
             if ProcessTable.listening(proc.ref.pid).contains(port) { return describe(proc) }
         }
         guard ProcessTable.answers(port: port) else { return nil }
-        return Holder(proc: nil, name: "процесс другого пользователя", ours: false)
+        return Holder(proc: nil, name: L("another user’s process", "процесс другого пользователя", "其他用户的进程"), ours: false)
     }
 
     private func describe(_ proc: Proc) -> Holder {
@@ -778,7 +807,9 @@ public enum LogFile {
         truncate(path, 0)
         if let file = FileHandle(forWritingAtPath: path) {
             _ = try? file.seekToEnd()
-            try? file.write(contentsOf: Data("Лог начат заново: прежний был больше \(limit / 1_000_000) МБ\n".utf8))
+            try? file.write(contentsOf: Data((L("The log was restarted: the previous one was over \(limit / 1_000_000) MB",
+                                               "Лог начат заново: прежний был больше \(limit / 1_000_000) МБ",
+                                               "日志已重新开始：之前的日志超过 \(limit / 1_000_000) MB") + "\n").utf8))
         }
     }
 }

@@ -27,7 +27,7 @@ struct SheetFrame<Content: View>: View {
             }
             HStack {
                 Spacer()
-                Button("Отмена", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("Cancel", "Отмена", "取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(confirm, action: action).keyboardShortcut(.defaultAction).disabled(!canConfirm)
             }
             .controlSize(.large).padding(.horizontal, 24).padding(.vertical, 18)
@@ -69,18 +69,24 @@ struct ImportSheet: View {
     private var chosen: [Row] { rows.filter(\.on) }
 
     var body: some View {
-        SheetFrame(title: existing == nil ? "Новый проект" : "Команды для «\(existing!.name)»",
+        SheetFrame(title: existing == nil ? L("New Project", "Новый проект", "新建项目") : L(
+            "Commands for “\(existing!.name)”",
+            "Команды для «\(existing!.name)»",
+            "“\(existing!.name)”的命令"),
                    subtitle: "\(shortPath(draft.folder)) · \(draft.manager), \(draft.managerReason)",
-                   width: 760, confirm: chosen.isEmpty ? "Добавить" : "Добавить: \(chosen.count)",
+                   width: 760, confirm: chosen.isEmpty ? L("Add", "Добавить", "添加") : L("Add \(chosen.count)", "Добавить: \(chosen.count)", "添加 \(chosen.count) 个"),
                    canConfirm: !chosen.isEmpty && !name.trimmingCharacters(in: .whitespaces).isEmpty, error: error, action: save) {
             VStack(alignment: .leading, spacing: 12) {
                 if existing == nil {
-                    Field(title: "Название проекта") { TextField("", text: $name).textFieldStyle(.roundedBorder) }
+                    Field(title: L("Project name", "Название проекта", "项目名称")) { TextField("", text: $name).textFieldStyle(.roundedBorder) }
                 }
                 HStack {
-                    Text("Отметьте нужные команды и поправьте названия").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text(L(
+                        "Select the commands you need and edit their names",
+                        "Отметьте нужные команды и поправьте названия",
+                        "勾选需要的命令并修改名称")).font(.system(size: 12)).foregroundStyle(.secondary)
                     Spacer()
-                    Button(rows.allSatisfy(\.on) ? "Снять все" : "Отметить все") {
+                    Button(rows.allSatisfy(\.on) ? L("Deselect All", "Снять все", "取消全选") : L("Select All", "Отметить все", "全选")) {
                         let on = !rows.allSatisfy(\.on)
                         for index in rows.indices { rows[index].on = on }
                     }.buttonStyle(.link)
@@ -95,13 +101,16 @@ struct ImportSheet: View {
                             Toggle("", isOn: $row.on).labelsHidden().toggleStyle(.checkbox)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(row.item.script).font(.system(size: 12, weight: .medium, design: .monospaced)).lineLimit(1)
-                                Text(row.known ? "уже в списке" : row.item.body).font(.system(size: 11, design: .monospaced))
+                                Text(row.known ? L("already in the list", "уже в списке", "已在列表中") : row.item.body).font(.system(size: 11, design: .monospaced))
                                     .foregroundStyle(.secondary).lineLimit(1).help(row.item.body)
                             }
                             .frame(width: 290, alignment: .leading)
-                            TextField("Название", text: $row.title).textFieldStyle(.roundedBorder).disabled(!row.on)
-                            TextField("порт", text: $row.port).textFieldStyle(.roundedBorder).frame(width: 64).disabled(!row.on)
-                                .help("Можно не указывать: приложение увидит порт само, когда сервер поднимется")
+                            TextField(L("Name", "Название", "名称"), text: $row.title).textFieldStyle(.roundedBorder).disabled(!row.on)
+                            TextField(L("port", "порт", "端口"), text: $row.port).textFieldStyle(.roundedBorder).frame(width: 64).disabled(!row.on)
+                                .help(L(
+                                    "Optional: the app will see the port itself once the server is up",
+                                    "Можно не указывать: приложение увидит порт само, когда сервер поднимется",
+                                    "可以不填：服务器启动后应用会自动识别端口"))
                         }
                         .opacity(row.on ? 1 : 0.55)
                         .padding(.horizontal, 24).frame(height: 46)
@@ -123,11 +132,14 @@ struct ImportSheet: View {
 
     private func save() {
         if let bad = chosen.first(where: { !$0.port.isEmpty && parsePort($0.port) == nil }) {
-            error = "Порт у «\(bad.title)» должен быть числом от 1 до 65535"
+            error = L(
+                "The port of “\(bad.title)” must be a number from 1 to 65535",
+                "Порт у «\(bad.title)» должен быть числом от 1 до 65535",
+                "“\(bad.title)”的端口必须是 1 到 65535 之间的数字")
             return
         }
         if chosen.contains(where: { $0.title.trimmingCharacters(in: .whitespaces).isEmpty }) {
-            error = "Дайте название каждой отмеченной команде"
+            error = L("Give every selected command a name", "Дайте название каждой отмеченной команде", "请为每个勾选的命令命名")
             return
         }
         let new = chosen.map { Command(title: $0.title, run: $0.item.run, port: parsePort($0.port)) }
@@ -155,51 +167,72 @@ struct CommandSheet: View {
     private static let newProject = "new"
 
     var body: some View {
-        SheetFrame(title: form.isNew ? "Новая команда" : "Изменить команду", confirm: form.isNew ? "Добавить" : "Сохранить",
+        SheetFrame(title: form.isNew ? L("New Command", "Новая команда", "新建命令") : L(
+            "Edit Command",
+            "Изменить команду",
+            "编辑命令"), confirm: form.isNew ? L("Add", "Добавить", "添加") : L("Save", "Сохранить", "保存"),
                    canConfirm: ready, error: error, action: save) {
             VStack(alignment: .leading, spacing: 14) {
-                Field(title: "Название") {
-                    TextField("", text: $form.command.title, prompt: Text("Запустить")).textFieldStyle(.roundedBorder)
+                Field(title: L("Name", "Название", "名称")) {
+                    TextField("", text: $form.command.title, prompt: Text(L("Start", "Запустить", "启动"))).textFieldStyle(.roundedBorder)
                 }
                 if form.isNew {
-                    Field(title: "Проект") {
+                    Field(title: L("Project", "Проект", "项目")) {
                         Picker("", selection: Binding(get: { form.projectId ?? Self.newProject }, set: pick)) {
                             ForEach(model.snapshot.projects) { Text($0.name).tag($0.id) }
                             Divider()
-                            Text("Новый проект").tag(Self.newProject)
+                            Text(L("New Project", "Новый проект", "新建项目")).tag(Self.newProject)
                         }.labelsHidden()
                         if form.projectId == nil {
-                            TextField("", text: $form.projectName, prompt: Text("Название проекта")).textFieldStyle(.roundedBorder)
+                            TextField("", text: $form.projectName, prompt: Text(L("Project name", "Название проекта", "项目名称"))).textFieldStyle(.roundedBorder)
                         }
                     }
                 }
-                Field(title: "Папка") {
+                Field(title: L("Folder", "Папка", "文件夹")) {
                     HStack {
                         TextField("", text: $form.folder, prompt: Text("~/Desktop/projects/…")).textFieldStyle(.roundedBorder)
-                        Button("Выбрать…", action: chooseFolder)
+                        Button(L("Choose…", "Выбрать…", "选择…"), action: chooseFolder)
                     }
                 }
-                Field(title: "Команда") {
+                Field(title: L("Command", "Команда", "命令")) {
                     TextField("", text: $form.command.run, prompt: Text("npm start")).textFieldStyle(.roundedBorder)
                         .font(.system(size: 12, design: .monospaced))
                 }
-                Field(title: "Порт", hint: "Для тестов и сборок не нужен. Если оставить пустым, приложение само увидит, какой порт открылся.") {
+                Field(title: L("Port", "Порт", "端口"), hint: L(
+                    "Not needed for tests and builds. If left empty, the app will see which port was opened.",
+                    "Для тестов и сборок не нужен. Если оставить пустым, приложение само увидит, какой порт открылся.",
+                    "测试和构建不需要端口。留空时，应用会自动识别打开的端口。")) {
                     TextField("", text: $port, prompt: Text("3000")).textFieldStyle(.roundedBorder).frame(width: 90)
                 }
-                DisclosureGroup("Дополнительно", isExpanded: $more) {
+                DisclosureGroup(L("Advanced", "Дополнительно", "高级"), isExpanded: $more) {
                     VStack(alignment: .leading, spacing: 14) {
-                        Field(title: "Что открывать по клику") {
-                            TextField("", text: $url, prompt: Text("http://localhost:\(port.isEmpty ? "порт" : port)")).textFieldStyle(.roundedBorder)
+                        Field(title: L("What to open on click", "Что открывать по клику", "点按时打开的地址")) {
+                            TextField("", text: $url, prompt: Text(verbatim: "http://localhost:" + (port.isEmpty ? L(
+                                "port",
+                                "порт",
+                                "端口") : port))).textFieldStyle(.roundedBorder)
                         }
-                        Field(title: "Команда для другого порта",
-                              hint: "Нужна для второго экземпляра, если порт не меняется через --port. Вместо порта напишите {port}.") {
+                        Field(title: L("Command for another port", "Команда для другого порта", "用于其他端口的命令"),
+                              hint: L(
+                                  "Needed for a second instance if the port cannot be changed with --port. Write {port} in place of the port.",
+                                  "Нужна для второго экземпляра, если порт не меняется через --port. Вместо порта напишите {port}.",
+                                  "当端口无法通过 --port 更改时，启动第二个实例需要它。请用 {port} 代替端口号。")) {
                             TextField("", text: $portRun, prompt: Text("PORT={port} npm start")).textFieldStyle(.roundedBorder)
                                 .font(.system(size: 12, design: .monospaced))
                         }
-                        Field(title: "Как узнать этот сервер", hint: "Если по адресу приходит такой ответ, приложение узнает сервер, даже когда его запустили в другом месте.") {
+                        Field(title: L(
+                            "How to recognize this server",
+                            "Как узнать этот сервер",
+                            "如何识别此服务器"), hint: L(
+                                "If the address returns this response, the app recognizes the server even when it was started elsewhere.",
+                                "Если по адресу приходит такой ответ, приложение узнает сервер, даже когда его запустили в другом месте.",
+                                "如果该地址返回这样的响应，即使服务器是在别处启动的，应用也能识别它。")) {
                             HStack {
                                 TextField("", text: $healthURL, prompt: Text("http://127.0.0.1:8787/health")).textFieldStyle(.roundedBorder)
-                                TextField("", text: $healthText, prompt: Text("ответ содержит")).textFieldStyle(.roundedBorder).frame(width: 170)
+                                TextField("", text: $healthText, prompt: Text(L(
+                                    "response contains",
+                                    "ответ содержит",
+                                    "响应包含"))).textFieldStyle(.roundedBorder).frame(width: 170)
                             }
                         }
                     }.padding(.top, 10)
@@ -232,7 +265,7 @@ struct CommandSheet: View {
     private func chooseFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = false
-        panel.prompt = "Выбрать"
+        panel.prompt = L("Choose", "Выбрать", "选择")
         panel.directoryURL = URL(fileURLWithPath: expandPath(form.folder))
         if panel.runModal() == .OK, let picked = panel.url {
             form.folder = picked.path
@@ -243,7 +276,10 @@ struct CommandSheet: View {
     private func save() {
         var command = form.command
         command.port = parsePort(port)
-        if !port.trimmingCharacters(in: .whitespaces).isEmpty && command.port == nil { error = "Порт должен быть числом от 1 до 65535"; return }
+        if !port.trimmingCharacters(in: .whitespaces).isEmpty && command.port == nil { error = L(
+            "The port must be a number from 1 to 65535",
+            "Порт должен быть числом от 1 до 65535",
+            "端口必须是 1 到 65535 之间的数字"); return }
         command.url = url; command.portRun = portRun
         command.health = healthURL.isEmpty || healthText.isEmpty ? nil : HealthCheck(url: healthURL, expect: healthText)
         let failed: (Error) -> Void = { error = $0.localizedDescription }
@@ -281,28 +317,40 @@ struct InstanceSheet: View {
     private var chosen: Int? { random ? randomPort : parsePort(port) }
 
     var body: some View {
-        SheetFrame(title: "Ещё один экземпляр", subtitle: "\(project.name)\(place.flatMap { project.git?.place($0)?.title }.map { " (\($0))" } ?? ""): \(command.title)", width: 500, confirm: "Запустить",
+        SheetFrame(title: L(
+            "Another Instance",
+            "Ещё один экземпляр",
+            "另一个实例"), subtitle: "\(project.name)\(place.flatMap { project.git?.place($0)?.title }.map { " (\($0))" } ?? ""): \(command.title)", width: 500, confirm: L(
+            "Start",
+            "Запустить",
+            "启动"),
                    canConfirm: chosen != nil && !model.pending.contains("new-\(command.id)"), error: error, action: start) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     Picker("", selection: $random) {
-                        Text("Случайный свободный порт").tag(true)
-                        Text("Свой порт").tag(false)
+                        Text(L("Random free port", "Случайный свободный порт", "随机空闲端口")).tag(true)
+                        Text(L("Custom port", "Свой порт", "指定端口")).tag(false)
                     }.pickerStyle(.radioGroup).labelsHidden()
                     Spacer()
                 }
                 HStack(spacing: 8) {
                     if random {
                         Text(randomPort.map(String.init) ?? "…").font(.system(size: 20, weight: .medium)).monospacedDigit()
-                        Button { pickRandom() } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.borderless).help("Подобрать другой")
+                        Button { pickRandom() } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.borderless).help(L(
+                            "Pick another",
+                            "Подобрать другой",
+                            "换一个"))
                     } else {
                         TextField("", text: $port, prompt: Text("3001")).textFieldStyle(.roundedBorder).frame(width: 90)
                             .focused($portFocused).onAppear { portFocused = true }
                     }
                 }.frame(height: 26)
                 if let line {
-                    Field(title: "Что запустится", hint: line.certain ? nil
-                          : "Порт уйдёт переменной PORT. Если проект её не читает, он поднимется на своём порту. Тогда впишите «Команду для другого порта» в настройках команды.") {
+                    Field(title: L("What will run", "Что запустится", "将要运行"), hint: line.certain ? nil
+                          : L(
+                              "The port is passed in the PORT variable. If the project does not read it, the server will start on its own port. In that case fill in “Command for another port” in the command settings.",
+                              "Порт уйдёт переменной PORT. Если проект её не читает, он поднимется на своём порту. Тогда впишите «Команду для другого порта» в настройках команды.",
+                              "端口通过 PORT 变量传递。如果项目不读取该变量，服务器会在自己的端口启动。这时请在命令设置中填写“用于其他端口的命令”。")) {
                         Text(line.line).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
                             .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
@@ -331,7 +379,10 @@ struct InstanceSheet: View {
         guard let chosen else { return }
         error = nil
         model.startInstance(command, in: place, port: chosen) { failure in
-            if let busy = failure as? PortBusy { error = "Порт \(busy.port) держит \(busy.holder.summary)" }
+            if let busy = failure as? PortBusy { error = L(
+                "Port \(busy.port) is held by \(busy.holder.summary)",
+                "Порт \(busy.port) держит \(busy.holder.summary)",
+                "端口 \(busy.port) 被占用：\(busy.holder.summary)") }
             else { error = failure.localizedDescription }
         }
     }
@@ -348,11 +399,14 @@ struct ProjectSheet: View {
     @State private var error: String?
 
     var body: some View {
-        SheetFrame(title: "Изменить проект", confirm: "Сохранить", error: error, action: save) {
+        SheetFrame(title: L("Edit Project", "Изменить проект", "编辑项目"), confirm: L("Save", "Сохранить", "保存"), error: error, action: save) {
             VStack(alignment: .leading, spacing: 14) {
-                Field(title: "Название") { TextField("", text: $name).textFieldStyle(.roundedBorder) }
-                Field(title: "Папка") { TextField("", text: $folder).textFieldStyle(.roundedBorder) }
-                Field(title: "Как ставить зависимости", hint: "Пусто: приложение выберет по lock-файлу.") {
+                Field(title: L("Name", "Название", "名称")) { TextField("", text: $name).textFieldStyle(.roundedBorder) }
+                Field(title: L("Folder", "Папка", "文件夹")) { TextField("", text: $folder).textFieldStyle(.roundedBorder) }
+                Field(title: L("How to install dependencies", "Как ставить зависимости", "如何安装依赖"), hint: L(
+                    "Empty: the app decides by the lockfile.",
+                    "Пусто: приложение выберет по lock-файлу.",
+                    "留空：应用根据 lock 文件决定。")) {
                     TextField("", text: $install, prompt: Text("npm ci")).textFieldStyle(.roundedBorder).font(.system(size: 12, design: .monospaced))
                 }
             }.padding(.horizontal, 24)

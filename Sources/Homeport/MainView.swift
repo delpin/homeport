@@ -21,17 +21,26 @@ struct MainView: View {
                 }
                 if model.snapshot.access == .asking {
                     Banner(icon: "folder.badge.questionmark",
-                           text: "macOS спрашивает доступ к папке с проектами. Нажмите «Разрешить» в её окне, иначе команды не запустятся")
+                           text: L(
+                               "macOS is asking for access to the folder with your projects. Click “Allow” in its dialog, otherwise the commands will not start",
+                               "macOS спрашивает доступ к папке с проектами. Нажмите «Разрешить» в её окне, иначе команды не запустятся",
+                               "macOS 正在请求访问项目所在的文件夹。请在系统对话框中点按“允许”，否则命令无法启动"))
                 }
                 if model.snapshot.access == .denied {
-                    Banner(icon: "folder.badge.minus", text: "macOS не пускает к папке с проектами: команды не запустятся", button: "Открыть настройки") {
+                    Banner(icon: "folder.badge.minus", text: L(
+                        "macOS denies access to the folder with your projects: the commands will not start",
+                        "macOS не пускает к папке с проектами: команды не запустятся",
+                        "macOS 拒绝访问项目所在的文件夹：命令无法启动"), button: L("Open Settings", "Открыть настройки", "打开设置")) {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
                             NSWorkspace.shared.open(url)
                         }
                     }
                 }
                 if model.notificationsOff {
-                    Banner(icon: "bell.slash", text: "Уведомления выключены: о запуске и падении приложение не сообщит", button: "Включить") {
+                    Banner(icon: "bell.slash", text: L(
+                        "Notifications are off: the app will not tell you about starts and crashes",
+                        "Уведомления выключены: о запуске и падении приложение не сообщит",
+                        "通知已关闭：应用不会提示启动和崩溃"), button: L("Turn On", "Включить", "开启")) {
                         let id = Bundle.main.bundleIdentifier ?? ""
                         if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)") {
                             NSWorkspace.shared.open(url)
@@ -85,8 +94,11 @@ private struct DropHint: View {
             RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8, 6])).padding(24)
             VStack(spacing: 10) {
                 Image(systemName: "square.and.arrow.down.on.square").font(.system(size: 40, weight: .light)).foregroundStyle(Color.accentColor)
-                Text("Отпустите, чтобы добавить команды").font(.title2)
-                Text("Папка проекта, package.json или lock-файл").foregroundStyle(.secondary)
+                Text(L("Release to add commands", "Отпустите, чтобы добавить команды", "松开以添加命令")).font(.title2)
+                Text(L(
+                    "A project folder, package.json or a lockfile",
+                    "Папка проекта, package.json или lock-файл",
+                    "项目文件夹、package.json 或 lock 文件")).foregroundStyle(.secondary)
             }
         }
         .ignoresSafeArea()
@@ -99,11 +111,14 @@ private struct Empty: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: "shippingbox").font(.system(size: 44, weight: .light)).foregroundStyle(.secondary)
-            Text("Перетащите сюда папку проекта").font(.title2)
-            Text("Приложение покажет команды из package.json").foregroundStyle(.secondary)
+            Text(L("Drop a project folder here", "Перетащите сюда папку проекта", "将项目文件夹拖到这里")).font(.title2)
+            Text(L(
+                "The app will show the commands from package.json",
+                "Приложение покажет команды из package.json",
+                "应用会显示 package.json 中的命令")).foregroundStyle(.secondary)
             HStack {
-                Button("Выбрать папку…") { model.chooseFolder() }
-                Button("Завести вручную…") { model.newCommand() }
+                Button(L("Choose Folder…", "Выбрать папку…", "选择文件夹…")) { model.chooseFolder() }
+                Button(L("Add Manually…", "Завести вручную…", "手动添加…")) { model.newCommand() }
             }.padding(.top, 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -116,7 +131,7 @@ private struct Sidebar: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Проекты").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+            Text(L("Projects", "Проекты", "项目")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                 .padding(.leading, 18).padding(.top, 50).padding(.bottom, 6)
             ScrollView {
                 VStack(spacing: 2) {
@@ -126,10 +141,10 @@ private struct Sidebar: View {
             }
             Divider()
             Menu {
-                Button("Папка или package.json…") { model.chooseFolder() }
-                Button("Команда вручную…") { model.newCommand() }
+                Button(L("Folder or package.json…", "Папка или package.json…", "文件夹或 package.json…")) { model.chooseFolder() }
+                Button(L("Command Manually…", "Команда вручную…", "手动添加命令…")) { model.newCommand() }
             } label: {
-                Label("Добавить", systemImage: "plus")
+                Label(L("Add", "Добавить", "添加"), systemImage: "plus")
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .padding(.horizontal, 18).padding(.vertical, 12)
@@ -158,7 +173,7 @@ private struct ProjectNode: View {
                         Button { if isOpen { model.collapsed.insert(project.id) } else { model.collapsed.remove(project.id) } } label: {
                             Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
                                 .rotationEffect(.degrees(isOpen ? 90 : 0)).frame(width: 18, height: 40).contentShape(Rectangle())
-                        }.buttonStyle(.plain).help(isOpen ? "Свернуть" : "Показать worktree")
+                        }.buttonStyle(.plain).help(isOpen ? L("Collapse", "Свернуть", "折叠") : L("Show worktrees", "Показать worktree", "显示 worktree"))
                     }
                 }
                 .contextMenu { ProjectMenu(project: project) }
@@ -168,8 +183,14 @@ private struct ProjectNode: View {
                     TreeRow(title: tree.title, detail: folder == tree.title ? nil : folder, place: tree, active: project.activeCount(in: tree.path),
                             icon: "arrow.triangle.branch", isSelected: isCurrent && model.place == tree.path, isChild: true) { model.show(project, tree.path) }
                         .contextMenu {
-                            Button("Показать папку в Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: tree.path)]) }
-                            Button("Удалить worktree…", role: .destructive) { model.askRemoveWorktree(project, tree) }.disabled(tree.isMain)
+                            Button(L(
+                                "Show in Finder",
+                                "Показать папку в Finder",
+                                "在“访达”中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: tree.path)]) }
+                            Button(L(
+                                "Remove Worktree…",
+                                "Удалить worktree…",
+                                "删除 worktree…"), role: .destructive) { model.askRemoveWorktree(project, tree) }.disabled(tree.isMain)
                         }
                 }
             }
@@ -202,7 +223,7 @@ private struct TreeRow: View {
                 if active > 0 {
                     Text("\(active)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
                         .padding(.horizontal, 7).padding(.vertical, 2).background(Color.green.opacity(0.2), in: Capsule())
-                        .foregroundStyle(.green).help("Работает команд: \(active)")
+                        .foregroundStyle(.green).help(L("Commands running: \(active)", "Работает команд: \(active)", "正在运行的命令：\(active)"))
                 }
             }
             .padding(.leading, isChild ? 36 : 18).padding(.trailing, 8).frame(height: detail == nil && isChild ? 28 : 40).contentShape(Rectangle())
@@ -217,11 +238,11 @@ private struct ProjectMenu: View {
     @EnvironmentObject var model: AppModel
     var project: ProjectState
     var body: some View {
-        Button("Добавить команды из package.json…") { model.add(paths: [project.folder]) }
-        Button("Показать папку в Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.folder)]) }
-        Button("Изменить проект…") { model.sheet = .project(project) }
+        Button(L("Add Commands from package.json…", "Добавить команды из package.json…", "从 package.json 添加命令…")) { model.add(paths: [project.folder]) }
+        Button(L("Show in Finder", "Показать папку в Finder", "在“访达”中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.folder)]) }
+        Button(L("Edit Project…", "Изменить проект…", "编辑项目…")) { model.sheet = .project(project) }
         Divider()
-        Button("Удалить проект…", role: .destructive) { model.askDelete(project) }
+        Button(L("Delete Project…", "Удалить проект…", "删除项目…"), role: .destructive) { model.askDelete(project) }
     }
 }
 
@@ -244,12 +265,15 @@ private struct ProjectView: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(project.name).font(.system(size: 22, weight: .semibold)).lineLimit(1)
-                    Text(project.folderExists ? shortPath(folder) : "Папки больше нет: \(shortPath(folder))")
+                    Text(project.folderExists ? shortPath(folder) : L(
+                        "The folder no longer exists: \(shortPath(folder))",
+                        "Папки больше нет: \(shortPath(folder))",
+                        "文件夹已不存在：\(shortPath(folder))"))
                         .font(.system(size: 12)).foregroundStyle(project.folderExists ? Color.secondary : .orange)
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 }
                 Spacer()
-                Button { model.newCommand() } label: { Label("Команда", systemImage: "plus") }
+                Button { model.newCommand() } label: { Label(L("Command", "Команда", "命令"), systemImage: "plus") }
                 Menu { ProjectMenu(project: project) } label: { Image(systemName: "ellipsis") }
                     .menuStyle(.button).menuIndicator(.hidden).fixedSize()
             }
@@ -285,13 +309,19 @@ private struct ProjectView: View {
     /// Лог выбранной строки, если она из этого проекта.
     private var shownLog: (String, String?)? {
         if let run = project.operations.first(where: { $0.id == model.selected }) {
-            let result = run.phase == .done ? "готово" : run.phase == .failed ? "не получилось" : run.phase == .stopped ? "остановлено" : "идёт…"
+            let result = run.phase == .done ? L("done", "готово", "完成") : run.phase == .failed ? L(
+                "failed",
+                "не получилось",
+                "失败") : run.phase == .stopped ? L("stopped", "остановлено", "已停止") : L("in progress…", "идёт…", "进行中…")
             return ("\(run.operation ?? ""): \(result)", run.id)
         }
         for state in project.commands {
             if state.id == model.selected { return (state.command.title, state.main(in: place).flatMap { $0.external ? nil : $0.id }) }
             if let run = state.extras(in: place).first(where: { $0.id == model.selected }) {
-                return ("\(state.command.title), порт \(run.port ?? run.wantedPort ?? 0)", run.id)
+                return (L(
+                    "\(state.command.title), port \(run.port ?? run.wantedPort ?? 0)",
+                    "\(state.command.title), порт \(run.port ?? run.wantedPort ?? 0)",
+                    "\(state.command.title)，端口 \(run.port ?? run.wantedPort ?? 0)"), run.id)
             }
         }
         return nil
@@ -301,11 +331,11 @@ private struct ProjectView: View {
 private struct TableHeader: View {
     var body: some View {
         HStack(spacing: 0) {
-            Text("Название").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Статус").frame(width: Columns.status, alignment: .leading)
-            Text("Порт").frame(width: Columns.port, alignment: .leading)
-            Text("Запуск").frame(width: Columns.time, alignment: .leading)
-            Text("Действия").frame(width: Columns.actions, alignment: .leading)
+            Text(L("Name", "Название", "名称")).frame(maxWidth: .infinity, alignment: .leading)
+            Text(L("Status", "Статус", "状态")).frame(width: Columns.status, alignment: .leading)
+            Text(L("Port", "Порт", "端口")).frame(width: Columns.port, alignment: .leading)
+            Text(L("Started", "Запуск", "启动时间")).frame(width: Columns.time, alignment: .leading)
+            Text(L("Actions", "Действия", "操作")).frame(width: Columns.actions, alignment: .leading)
         }
         .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
         .padding(.leading, 24).padding(.trailing, 16).frame(height: 26)
@@ -349,7 +379,7 @@ private struct CommandRow: View {
         HStack(spacing: 8) {
             if isExtra { Image(systemName: "arrow.turn.down.right").foregroundStyle(.tertiary).padding(.leading, 6) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(isExtra ? "Ещё один экземпляр" : command.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text(isExtra ? L("Another instance", "Ещё один экземпляр", "另一个实例") : command.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
                 Text(run.flatMap { $0.external ? nil : $0.line } ?? command.mainLine).font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
@@ -366,11 +396,11 @@ private struct CommandRow: View {
                     Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold))
                 }
             }
-            .buttonStyle(.plain).foregroundStyle(Color.accentColor).help("Открыть \(command.address(port: number) ?? "")")
+            .buttonStyle(.plain).foregroundStyle(Color.accentColor).help(L("Open", "Открыть", "打开") + " " + (command.address(port: number) ?? ""))
         } else if let number = (isActive ? run?.wantedPort : nil) ?? (isExtra ? run?.wantedPort : command.port) {
             Text(String(number)).foregroundStyle(.secondary)
         } else {
-            Text("нет").foregroundStyle(.tertiary)
+            Text(L("none", "нет", "无")).foregroundStyle(.tertiary)
         }
     }
 
@@ -378,19 +408,19 @@ private struct CommandRow: View {
         HStack(spacing: 8) {
             if isActive {
                 Button { if let run { model.stop(run, command) } } label: {
-                    Label("Остановить", systemImage: "stop.fill").frame(width: 104)
+                    Label(L("Stop", "Остановить", "停止"), systemImage: "stop.fill").frame(width: 104)
                 }.disabled(isBusy)
             } else if isExtra {
                 Button { if let run { model.send(Request("dismiss", id: run.id)) } } label: {
-                    Label("Убрать", systemImage: "xmark").frame(width: 104)
+                    Label(L("Dismiss", "Убрать", "移除"), systemImage: "xmark").frame(width: 104)
                 }
             } else {
-                Button { launch() } label: { Label("Запустить", systemImage: "play.fill").frame(width: 104) }
+                Button { launch() } label: { Label(L("Start", "Запустить", "启动"), systemImage: "play.fill").frame(width: 104) }
                     .tint(.accentColor).disabled(isBusy || !project.folderExists)
             }
             if !isExtra {
                 Button { model.sheet = .instance(project, command, place: place) } label: { Image(systemName: "plus.square.on.square") }
-                    .help("Запустить ещё один экземпляр на другом порту")
+                    .help(L("Start another instance on a different port", "Запустить ещё один экземпляр на другом порту", "在其他端口启动另一个实例"))
                     .opacity(canCopy ? 1 : 0).disabled(!canCopy)
             }
             Menu { menu } label: { Image(systemName: "ellipsis") }
@@ -410,15 +440,15 @@ private struct CommandRow: View {
     }
 
     @ViewBuilder private var menu: some View {
-        if let run, run.phase == .up, run.port != nil { Button("Открыть в браузере") { model.open(command, run) } }
-        Button("Показать лог") { model.select(rowId) }
+        if let run, run.phase == .up, run.port != nil { Button(L("Open in Browser", "Открыть в браузере", "在浏览器中打开")) { model.open(command, run) } }
+        Button(L("Show Log", "Показать лог", "显示日志")) { model.select(rowId) }
         if !isExtra {
-            if canCopy { Button("Ещё один экземпляр…") { model.sheet = .instance(project, command, place: place) } }
+            if canCopy { Button(L("Another Instance…", "Ещё один экземпляр…", "另一个实例…")) { model.sheet = .instance(project, command, place: place) } }
             Divider()
-            Button("Изменить…") {
+            Button(L("Edit…", "Изменить…", "编辑…")) {
                 model.sheet = .command(CommandForm(command: command, projectId: project.id, folder: command.folder ?? project.folder, isNew: false))
             }
-            Button("Удалить…", role: .destructive) { model.askDelete(command, in: project) }
+            Button(L("Delete…", "Удалить…", "删除…"), role: .destructive) { model.askDelete(command, in: project) }
                 .disabled(state.runs.contains { $0.phase.isActive && !$0.external })
         }
     }
@@ -450,25 +480,35 @@ private struct StatusView: View {
 
     private var showsHolder: Bool { holder != nil && run?.phase.isActive != true }
     private var title: String {
-        if showsHolder { return "Порт занят" }
-        guard let run else { return "Остановлена" }
+        if showsHolder { return L("Port is busy", "Порт занят", "端口被占用") }
+        guard let run else { return L("Stopped", "Остановлена", "已停止") }
         let text = run.statusText(command)
         return text.prefix(1).uppercased() + text.dropFirst()
     }
     private var detail: String? {
         if showsHolder, let holder {
             if let owner = holder.owner { return owner.replacingOccurrences(of: project + ": ", with: "") }
-            return holder.name + (holder.proc.map { ", процесс \($0.pid)" } ?? "")
+            return holder.name + (holder.proc.map { L(", process \($0.pid)", ", процесс \($0.pid)", "，进程 \($0.pid)") } ?? "")
         }
         guard let run else { return nil }
         // Название проекта не повторяем: сервер подняла соседняя команда.
-        if run.external { return run.owner.map { "из «\($0.replacingOccurrences(of: project + ": ", with: ""))»" } ?? (run.ours ? nil : "запущен не отсюда") }
+        if run.external {
+            guard let owner = run.owner?.replacingOccurrences(of: project + ": ", with: "") else { return run.ours ? nil : L(
+                "not started from here",
+                "запущен не отсюда",
+                "不是从这里启动的") }
+            return L("from “\(owner)”", "из «\(owner)»", "来自“\(owner)”")
+        }
         if run.phase == .starting, run.wantedPort != nil, !run.otherPorts.isEmpty {
-            return "пока открыт " + run.otherPorts.map(String.init).joined(separator: ", ")
+            return L("open so far: ", "пока открыт ", "目前已打开 ") + run.otherPorts.map(String.init).joined(separator: ", ")
         }
         return nil
     }
-    private var help: String { showsHolder ? "Порт \(command.port ?? 0) держит \(holder?.summary ?? "")" : "" }
+    private var help: String {
+        guard showsHolder, let holder else { return "" }
+        let port = command.port ?? 0
+        return L("Port \(port) is held by \(holder.summary)", "Порт \(port) держит \(holder.summary)", "端口 \(port) 被占用：\(holder.summary)")
+    }
     private var color: Color {
         if showsHolder { return .orange }
         switch run?.phase {
@@ -486,16 +526,16 @@ private struct StartedView: View {
         if let run {
             TimelineView(.periodic(from: .now, by: 20)) { context in
                 Text(Self.ago(run.startedAt, now: context.date)).foregroundStyle(.secondary).font(.system(size: 12))
-                    .help(run.startedAt.formatted(.dateTime.locale(Locale(identifier: "ru_RU")).day().month().hour().minute()))
+                    .help(run.startedAt.formatted(.dateTime.day().month().hour().minute()))
             }
         }
     }
     static func ago(_ date: Date, now: Date) -> String {
         let minutes = Int(now.timeIntervalSince(date) / 60)
-        if minutes < 1 { return "только что" }
-        if minutes < 60 { return "\(minutes) мин назад" }
-        if minutes < 60 * 24 { return "\(minutes / 60) ч назад" }
-        return "\(minutes / 1440) дн назад"
+        if minutes < 1 { return L("just now", "только что", "刚刚") }
+        if minutes < 60 { return L("\(minutes) min ago", "\(minutes) мин назад", "\(minutes) 分钟前") }
+        if minutes < 60 * 24 { return L("\(minutes / 60) h ago", "\(minutes / 60) ч назад", "\(minutes / 60) 小时前") }
+        return L("\(minutes / 1440) d ago", "\(minutes / 1440) дн назад", "\(minutes / 1440) 天前")
     }
 }
 

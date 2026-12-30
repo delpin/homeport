@@ -15,7 +15,7 @@ public struct GitPlace: Codable, Equatable, Identifiable, Sendable {
     public var locked: String?
     public var missing = false
     public var id: String { path }
-    public var title: String { branch ?? "коммит \(head.prefix(7))" }
+    public var title: String { branch ?? L("commit \(head.prefix(7))", "коммит \(head.prefix(7))", "提交 \(head.prefix(7))") }
 }
 
 public struct GitState: Codable, Equatable, Sendable {
@@ -37,8 +37,9 @@ public struct GitBranch: Codable, Equatable, Identifiable, Sendable {
 }
 
 public struct GitChange: Codable, Equatable, Identifiable, Sendable {
+    public enum Status: String, Codable, Sendable { case new, conflict, deleted, renamed, modified }
     public var path: String
-    public var status: String
+    public var status: Status
     /// Похоже на секрет: такое легко закоммитить не глядя.
     public var secret: Bool
     public var id: String { path }
@@ -168,9 +169,9 @@ enum Git {
             if skipNext { skipNext = false; continue }
             let code = String(item.prefix(2)), path = String(item.dropFirst(3))
             skipNext = code.contains("R") || code.contains("C")
-            let word = code == "??" ? "новый" : code.contains("U") || code == "AA" || code == "DD" ? "конфликт"
-                : code.contains("D") ? "удалён" : code.contains("R") ? "переименован" : code.contains("A") ? "новый" : "изменён"
-            out.append(GitChange(path: path, status: word, secret: word != "удалён" && looksSecret(path)))
+            let kind: GitChange.Status = code == "??" ? .new : code.contains("U") || code == "AA" || code == "DD" ? .conflict
+                : code.contains("D") ? .deleted : code.contains("R") ? .renamed : code.contains("A") ? .new : .modified
+            out.append(GitChange(path: path, status: kind, secret: kind != .deleted && looksSecret(path)))
         }
         return out
     }
@@ -226,7 +227,10 @@ enum Git {
     /// Собирает действие. Имена и сообщения уходят переменными, поэтому кавычки в них безопасны.
     static func plan(_ op: GitOp, state: GitState, place: GitPlace, projectFolder: String, install: String?) throws -> GitPlan {
         func pushLine() throws -> String {
-            guard place.branch != nil else { throw HomeportError("Открыт отдельный коммит, а не ветка: пушить нечего") }
+            guard place.branch != nil else { throw HomeportError(L(
+                "A detached commit is checked out, not a branch: there is nothing to push",
+                "Открыт отдельный коммит, а не ветка: пушить нечего",
+                "当前检出的是单独的提交而不是分支：没有可推送的内容")) }
             return place.upstream == nil ? "git push -u origin HEAD" : "git push"
         }
         func text(_ value: String?, _ message: String) throws -> String {
@@ -244,60 +248,83 @@ enum Git {
             return GitPlan(title: "Push", shown: line, line: line, folder: place.path)
 
         case .pull:
-            guard place.upstream != nil else { throw HomeportError("У ветки «\(place.title)» нет пары на сервере, пулить неоткуда") }
+            guard place.upstream != nil else { throw HomeportError(L(
+                "Branch “\(place.title)” has no upstream, there is nowhere to pull from",
+                "У ветки «\(place.title)» нет пары на сервере, пулить неоткуда",
+                "分支“\(place.title)”没有对应的远程分支，无法拉取")) }
             let line = "git pull --ff-only"
             return GitPlan(title: "Pull", shown: line, line: line, folder: place.path)
 
         case .commit, .switch:
             var lines: [String] = [], shown: [String] = [], env: [String: String] = [:], title: [String] = []
             if op.kind == .commit || op.message != nil {
-                guard place.branch != nil else { throw HomeportError("Открыт отдельный коммит, а не ветка: сначала перейдите на ветку") }
-                let message = try text(op.message, "Напишите, что изменилось")
+                guard place.branch != nil else { throw HomeportError(L(
+                    "A detached commit is checked out, not a branch: switch to a branch first",
+                    "Открыт отдельный коммит, а не ветка: сначала перейдите на ветку",
+                    "当前检出的是单独的提交而不是分支：请先切换到某个分支")) }
+                let message = try text(op.message, L("Describe what changed", "Напишите, что изменилось", "请说明改动内容"))
                 env["MESSAGE"] = message
                 lines += [hideWorktrees, "git add -A", "git commit -m \"$MESSAGE\""]
-                shown += ["git add -A", "git commit -m «\(message)»"]
-                title.append("Коммит")
+                shown += ["git add -A", "git commit -m \"\(message)\""]
+                title.append(L("Commit", "Коммит", "提交"))
                 if op.push == true { let push = try pushLine(); lines.append(push); shown.append(push); title.append("push") }
             }
             if op.kind == .switch {
-                guard let branch = op.branch else { throw HomeportError("Выберите ветку") }
+                guard let branch = op.branch else { throw HomeportError(L("Choose a branch", "Выберите ветку", "请选择分支")) }
                 if let folder = branch.openIn, folder != place.path {
-                    throw HomeportError("Ветка «\(branch.name)» уже открыта в \(shortPath(folder))")
+                    throw HomeportError(L(
+                        "Branch “\(branch.name)” is already checked out in \(shortPath(folder))",
+                        "Ветка «\(branch.name)» уже открыта в \(shortPath(folder))",
+                        "分支“\(branch.name)”已在 \(shortPath(folder)) 中检出"))
                 }
                 let (line, extra) = switchLine(branch)
                 lines.append(line); env.merge(extra) { $1 }
                 shown.append("git switch \(branch.name)")
-                title.append(title.isEmpty ? "Переход на \(branch.name)" : "переход на \(branch.name)")
+                title.append(L("\(title.isEmpty ? "Switch" : "switch") to \(branch.name)",
+                               "\(title.isEmpty ? "Переход" : "переход") на \(branch.name)",
+                               "切换到 \(branch.name)"))
             }
-            return GitPlan(title: title.joined(separator: ", "), shown: shown.joined(separator: " && "),
+            return GitPlan(title: title.joined(separator: L(", ", ", ", "，")), shown: shown.joined(separator: " && "),
                            line: lines.joined(separator: " && "), folder: place.path, env: env)
 
         case .install:
             guard let line = install ?? installLine(in: projectFolder) else {
-                throw HomeportError("Не понял, как ставить зависимости: нет package.json. Команду можно задать в настройках проекта")
+                throw HomeportError(L(
+                    "Don’t know how to install dependencies: there is no package.json. You can set the command in the project settings",
+                    "Не понял, как ставить зависимости: нет package.json. Команду можно задать в настройках проекта",
+                    "不知道如何安装依赖：没有 package.json。可以在项目设置中指定命令"))
             }
-            return GitPlan(title: "Зависимости", shown: line, line: line, folder: projectFolder)
+            return GitPlan(title: L("Dependencies", "Зависимости", "依赖"), shown: line, line: line, folder: projectFolder)
 
         case .addWorktree:
-            let name = try text(op.name, "Дайте worktree имя")
+            let name = try text(op.name, L("Give the worktree a name", "Дайте worktree имя", "请为 worktree 命名"))
             guard name.range(of: "^[\\p{L}\\p{N}][\\p{L}\\p{N}._-]*$", options: .regularExpression) != nil else {
-                throw HomeportError("В имени папки можно буквы, цифры, точку, дефис и подчёркивание")
+                throw HomeportError(L(
+                    "A folder name may contain letters, digits, dots, hyphens and underscores",
+                    "В имени папки можно буквы, цифры, точку, дефис и подчёркивание",
+                    "文件夹名称只能包含字母、数字、点、连字符和下划线"))
             }
             let target = state.mainRoot + "/.claude/worktrees/" + name
-            guard !FileManager.default.fileExists(atPath: target) else { throw HomeportError("Папка «\(shortPath(target))» уже есть") }
+            guard !FileManager.default.fileExists(atPath: target) else { throw HomeportError(L(
+                "Folder “\(shortPath(target))” already exists",
+                "Папка «\(shortPath(target))» уже есть",
+                "文件夹“\(shortPath(target))”已存在")) }
             var env = ["TARGET": target]
             var lines = [hideWorktrees], shown: [String] = []
             if let new = op.newBranch {
-                let new = try text(new, "Дайте ветке имя")
+                let new = try text(new, L("Give the branch a name", "Дайте ветке имя", "请为分支命名"))
                 guard run(["check-ref-format", "--branch", new], in: state.mainRoot).code == 0 else {
-                    throw HomeportError("Git не примет такое имя ветки: «\(new)»")
+                    throw HomeportError(L("Git will not accept this branch name: “\(new)”", "Git не примет такое имя ветки: «\(new)»", "Git 不接受这个分支名：“\(new)”"))
                 }
-                env["BRANCH"] = new; env["BASE"] = try text(op.base, "Выберите, от чего отвести ветку")
+                env["BRANCH"] = new; env["BASE"] = try text(op.base, L("Choose what to branch from", "Выберите, от чего отвести ветку", "请选择从哪个分支创建"))
                 lines.append("git worktree add --no-track -b \"$BRANCH\" \"$TARGET\" \"$BASE\"")
                 shown.append("git worktree add -b \(new) \(shortPath(target)) \(env["BASE"]!)")
             } else {
-                guard let branch = op.branch else { throw HomeportError("Выберите ветку") }
-                if let folder = branch.openIn { throw HomeportError("Ветка «\(branch.name)» уже открыта в \(shortPath(folder))") }
+                guard let branch = op.branch else { throw HomeportError(L("Choose a branch", "Выберите ветку", "请选择分支")) }
+                if let folder = branch.openIn { throw HomeportError(L(
+                    "Branch “\(branch.name)” is already checked out in \(shortPath(folder))",
+                    "Ветка «\(branch.name)» уже открыта в \(shortPath(folder))",
+                    "分支“\(branch.name)”已在 \(shortPath(folder)) 中检出")) }
                 env["BRANCH"] = branch.name
                 if let remote = branch.remote {
                     env["REMOTE"] = remote
@@ -310,29 +337,42 @@ enum Git {
                 lines.append("""
                 { git ls-files -z --others --ignored --exclude-standard -- '.env' '.env.*' ':(glob)**/.env' ':(glob)**/.env.*' | \
                 while IFS= read -r -d '' file; do case "$file" in *node_modules/*|.claude/worktrees/*) continue;; esac; \
-                [[ -f "$file" ]] || continue; mkdir -p "$TARGET/${file:h}" && cp -p "$file" "$TARGET/$file" && echo "Скопирован $file"; done; true; }
+                [[ -f "$file" ]] || continue; mkdir -p "$TARGET/${file:h}" && cp -p "$file" "$TARGET/$file" && echo "\(L("Copied", "Скопирован", "已复制")) $file"; done; true; }
                 """)
-                shown.append("скопировать .env")
+                shown.append(L("copy .env", "скопировать .env", "复制 .env"))
             }
             if op.install == true, let line = install ?? installLine(in: projectFolder) {
                 env["INNER"] = try mapped(projectFolder, from: state.here.path, to: target)
                 lines.append("cd \"$INNER\""); lines.append(line); shown.append(line)
             }
-            return GitPlan(title: "Новый worktree \(name)", shown: shown.joined(separator: " && "), line: lines.joined(separator: " && "),
+            return GitPlan(title: L(
+                "New worktree \(name)",
+                "Новый worktree \(name)",
+                "新建 worktree \(name)"), shown: shown.joined(separator: " && "), line: lines.joined(separator: " && "),
                            folder: state.mainRoot, env: env)
 
         case .removeWorktree:
-            guard !place.isMain, place.path != state.here.path else { throw HomeportError("Основную папку удалить нельзя") }
+            guard !place.isMain, place.path != state.here.path else { throw HomeportError(L(
+                "The main folder cannot be removed",
+                "Основную папку удалить нельзя",
+                "主文件夹不能删除")) }
             if let reason = place.locked {
-                throw HomeportError("Worktree закреплён" + (reason.isEmpty ? "" : ": \(reason)") + ". Снимите закрепление: git worktree unlock")
+                throw HomeportError(L("The worktree is locked", "Worktree закреплён", "worktree 已锁定") + (reason.isEmpty ? "" : L(": ", ": ", "：") + reason)
+                    + L(". Unlock it: git worktree unlock", ". Снимите закрепление: git worktree unlock", "。解除锁定：git worktree unlock"))
             }
-            if place.changed > 0 { throw HomeportError("В worktree незакоммиченные файлы: \(place.changed). Сначала закоммитьте их") }
+            if place.changed > 0 { throw HomeportError(L(
+                "Uncommitted files in the worktree: \(place.changed). Commit them first",
+                "В worktree незакоммиченные файлы: \(place.changed). Сначала закоммитьте их",
+                "worktree 中有未提交的文件：\(place.changed) 个，请先提交")) }
             if place.branch == nil, !place.missing, !headIsKept(in: place.path) {
-                throw HomeportError("Коммиты этого worktree не входят ни в одну ветку и пропадут. Сначала создайте для них ветку")
+                throw HomeportError(L(
+                    "The commits in this worktree belong to no branch and would be lost. Create a branch for them first",
+                    "Коммиты этого worktree не входят ни в одну ветку и пропадут. Сначала создайте для них ветку",
+                    "此 worktree 中的提交不属于任何分支，删除后会丢失。请先为它们创建分支"))
             }
             // Без --force: если git откажет, внутри есть что терять.
             let line = "git worktree remove \"$TARGET\""
-            return GitPlan(title: "Удаление worktree \((place.path as NSString).lastPathComponent)",
+            return GitPlan(title: L("Remove worktree", "Удаление worktree", "删除 worktree") + " " + (place.path as NSString).lastPathComponent,
                            shown: "git worktree remove \(shortPath(place.path))", line: line, folder: state.mainRoot, env: ["TARGET": place.path])
         }
     }

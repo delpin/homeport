@@ -35,7 +35,10 @@ enum Spawn {
         defer { (argv + envp).forEach { free($0) } }
         var pid: pid_t = 0
         let code = posix_spawn(&pid, args[0], &actions, &attr, argv, envp)
-        guard code == 0 else { throw HomeportError("Не удалось запустить: \(String(cString: strerror(code)))") }
+        guard code == 0 else { throw HomeportError(L(
+            "Could not start: \(String(cString: strerror(code)))",
+            "Не удалось запустить: \(String(cString: strerror(code)))",
+            "无法启动：\(String(cString: strerror(code)))")) }
         return pid
     }
 }

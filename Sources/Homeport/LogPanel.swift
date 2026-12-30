@@ -13,13 +13,13 @@ struct LogPanel: View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 12) {
-                Text("Лог: \(title)").font(.system(size: 12, weight: .medium)).lineLimit(1)
+                Text(L("Log: \(title)", "Лог: \(title)", "日志：\(title)")).font(.system(size: 12, weight: .medium)).lineLimit(1)
                 Spacer()
-                Button("Скопировать") {
+                Button(L("Copy", "Скопировать", "拷贝")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(log.storage.string, forType: .string)
                 }.disabled(log.isEmpty)
-                Button { model.logOpen = false } label: { Image(systemName: "xmark") }.help("Закрыть лог")
+                Button { model.logOpen = false } label: { Image(systemName: "xmark") }.help(L("Close the log", "Закрыть лог", "关闭日志"))
             }
             .buttonStyle(.borderless).controlSize(.small)
             .padding(.horizontal, 24).frame(height: 34).contentShape(Rectangle())
@@ -32,7 +32,10 @@ struct LogPanel: View {
             ZStack {
                 LogText(storage: log.storage, version: log.version)
                 if log.isEmpty {
-                    Text(runId == nil ? "Здесь появится вывод команды" : "Команда пока ничего не вывела").foregroundStyle(.secondary)
+                    Text(runId == nil ? L(
+                        "The output of the command will appear here",
+                        "Здесь появится вывод команды",
+                        "命令输出将显示在这里") : L("The command has not printed anything yet", "Команда пока ничего не вывела", "命令尚无输出")).foregroundStyle(.secondary)
                 }
             }
         }

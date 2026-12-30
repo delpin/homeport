@@ -186,10 +186,10 @@ extension Command {
         return url
     }
 
-    /// Проверка ли это: от неё ждут «прошло» или «упало».
+    /// Проверка ли это: от неё ждут «прошло» или «упало». Название может быть на любом из трёх языков.
     public var isCheck: Bool {
         let text = (title + " " + run).lowercased()
-        return ["test", "тест", "e2e", "cypress", "lint", "check", "провер"].contains { text.contains($0) }
+        return ["test", "тест", "e2e", "cypress", "lint", "check", "провер", "测试", "检查"].contains { text.contains($0) }
     }
 }
 

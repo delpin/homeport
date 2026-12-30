@@ -104,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             button.hasDestructiveAction = answer.destructive
             if answer.destructive { button.keyEquivalent = "" } // Return не должен ничего гасить и удалять
         }
-        let close = alert.addButton(withTitle: question.answers.isEmpty ? "Понятно" : "Отмена")
+        let close = alert.addButton(withTitle: question.answers.isEmpty ? L("OK", "Понятно", "好") : L("Cancel", "Отмена", "取消"))
         close.keyEquivalent = "\u{1b}"
         var parent: NSWindow = window
         while let sheet = parent.attachedSheet { parent = sheet }
@@ -130,17 +130,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             project.commands.flatMap { state in
                 state.runs.filter { $0.phase.isActive && $0.ours }.map { run in
                     let tree = run.place.map { " (\(project.git?.place($0)?.title ?? ($0 as NSString).lastPathComponent))" } ?? ""
-                    return "\(project.name)\(tree): \(state.command.title)" + (run.port.map { ", порт \($0)" } ?? "")
+                    return "\(project.name)\(tree): \(state.command.title)" + (run.port.map { L(", port \($0)", ", порт \($0)", "，端口 \($0)") } ?? "")
                 }
             } + project.operations.filter { $0.phase.isActive }.map { "\(project.name): \($0.operation ?? "")" }
         }
         let alert = NSAlert()
-        alert.messageText = "Погасить запущенное?"
-        alert.informativeText = (names.isEmpty ? "Остались фоновые процессы, запущенные отсюда." : names.joined(separator: "\n"))
-            + "\n\nЕсли оставить, команды продолжат работать и снова появятся в окне, когда вы его откроете."
-        alert.addButton(withTitle: "Погасить и выйти")
-        alert.addButton(withTitle: "Оставить работать")
-        alert.addButton(withTitle: "Отмена")
+        alert.messageText = L("Stop what is running?", "Погасить запущенное?", "停止正在运行的命令？")
+        alert.informativeText = (names.isEmpty ? L(
+            "Background processes started from here are still running.",
+            "Остались фоновые процессы, запущенные отсюда.",
+            "从这里启动的后台进程仍在运行。") : names.joined(separator: "\n"))
+            + L(
+                "\n\nIf you leave them, the commands keep running and show up in the window again when you open it.",
+                "\n\nЕсли оставить, команды продолжат работать и снова появятся в окне, когда вы его откроете.",
+                "\n\n如果保留，命令会继续运行，下次打开窗口时会再次显示。")
+        alert.addButton(withTitle: L("Stop and Quit", "Погасить и выйти", "停止并退出"))
+        alert.addButton(withTitle: L("Leave Running", "Оставить работать", "保持运行"))
+        alert.addButton(withTitle: L("Cancel", "Отмена", "取消"))
         switch alert.runModal() {
         case .alertFirstButtonReturn:
             DispatchQueue.global().async {
@@ -182,13 +188,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     static func text(for event: Event) -> (title: String, body: String) {
-        let code = event.exitCode.map { ", код \($0)" } ?? ""
+        let code = event.exitCode.map { L(", code \($0)", ", код \($0)", "，退出码 \($0)") } ?? ""
         let body = switch event.kind {
-        case .up: "Работает на порту \(event.port ?? 0). Нажмите, чтобы открыть"
-        case .passed: "Прошло"
-        case .finished: "Завершено"
-        case .failed: "Упало\(code)"
-        case .died: "Сервер остановился сам\(code)"
+        case .up: L(
+            "Running on port \(event.port ?? 0). Click to open",
+            "Работает на порту \(event.port ?? 0). Нажмите, чтобы открыть",
+            "正在端口 \(event.port ?? 0) 上运行，点按打开")
+        case .passed: L("Passed", "Прошло", "已通过")
+        case .finished: L("Finished", "Завершено", "已完成")
+        case .failed: L("Failed\(code)", "Упало\(code)", "失败\(code)")
+        case .died: L("The server stopped on its own\(code)", "Сервер остановился сам\(code)", "服务器已自行停止\(code)")
         }
         return ("\(event.project): \(event.command)", body)
     }
@@ -245,24 +254,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         let menu = NSMenu()
         menu.addItem(submenu("Homeport", [
-            item("О программе «Homeport»", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
-            item("Скрыть", #selector(NSApplication.hide(_:)), "h"),
-            item("Скрыть остальные", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]), .separator(),
-            item("Выйти", #selector(NSApplication.terminate(_:)), "q"),
+            item(L("About Homeport", "О программе «Homeport»", "关于 Homeport"), #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
+            item(L("Hide Homeport", "Скрыть", "隐藏 Homeport"), #selector(NSApplication.hide(_:)), "h"),
+            item(L("Hide Others", "Скрыть остальные", "隐藏其他"), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]), .separator(),
+            item(L("Quit Homeport", "Выйти", "退出 Homeport"), #selector(NSApplication.terminate(_:)), "q"),
         ]))
-        menu.addItem(submenu("Файл", [
-            item("Добавить проект…", #selector(addProject), "o"),
-            item("Новая команда…", #selector(addCommand), "n"), .separator(),
-            item("Закрыть окно", #selector(NSWindow.performClose(_:)), "w"),
+        menu.addItem(submenu(L("File", "Файл", "文件"), [
+            item(L("Add Project…", "Добавить проект…", "添加项目…"), #selector(addProject), "o"),
+            item(L("New Command…", "Новая команда…", "新建命令…"), #selector(addCommand), "n"), .separator(),
+            item(L("Close Window", "Закрыть окно", "关闭窗口"), #selector(NSWindow.performClose(_:)), "w"),
         ]))
-        menu.addItem(submenu("Правка", [
-            item("Отменить", Selector(("undo:")), "z"), item("Повторить", Selector(("redo:")), "z", [.command, .shift]), .separator(),
-            item("Вырезать", #selector(NSText.cut(_:)), "x"), item("Скопировать", #selector(NSText.copy(_:)), "c"),
-            item("Вставить", #selector(NSText.paste(_:)), "v"), item("Выбрать всё", #selector(NSText.selectAll(_:)), "a"),
+        menu.addItem(submenu(L("Edit", "Правка", "编辑"), [
+            item(L("Undo", "Отменить", "撤销"), Selector(("undo:")), "z"), item(L("Redo", "Повторить", "重做"), Selector(("redo:")), "z", [.command, .shift]), .separator(),
+            item(L("Cut", "Вырезать", "剪切"), #selector(NSText.cut(_:)), "x"), item(L("Copy", "Скопировать", "拷贝"), #selector(NSText.copy(_:)), "c"),
+            item(L("Paste", "Вставить", "粘贴"), #selector(NSText.paste(_:)), "v"), item(L("Select All", "Выбрать всё", "全选"), #selector(NSText.selectAll(_:)), "a"),
         ]))
-        let windows = submenu("Окно", [
-            item("Свернуть", #selector(NSWindow.performMiniaturize(_:)), "m"),
-            item("Показать окно", #selector(showWindow), "0"),
+        let windows = submenu(L("Window", "Окно", "窗口"), [
+            item(L("Minimize", "Свернуть", "最小化"), #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item(L("Show Window", "Показать окно", "显示窗口"), #selector(showWindow), "0"),
         ])
         menu.addItem(windows)
         NSApp.windowsMenu = windows.submenu

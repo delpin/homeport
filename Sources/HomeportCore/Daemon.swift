@@ -50,7 +50,10 @@ public final class Daemon {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         guard fd >= 0, try Socket.withAddress(Paths.socket, { bind(fd, $0, $1) }) == 0, Darwin.listen(fd, 32) == 0 else {
-            throw HomeportError("Не открылся сокет: \(String(cString: strerror(errno)))")
+            throw HomeportError(L(
+                "Could not open the socket: \(String(cString: strerror(errno)))",
+                "Не открылся сокет: \(String(cString: strerror(errno)))",
+                "无法打开套接字：\(String(cString: strerror(errno)))"))
         }
         chmod(Paths.socket, 0o600)
         return fd
@@ -81,10 +84,10 @@ public final class Daemon {
         do {
             let request = try JSONDecoder().decode(Request.self, from: line)
             retire = request.method == "retire"
-            response = try handle(request)
+            response = try Language.$request.withValue(request.lang.flatMap(Language.init)) { try handle(request) }
         } catch let busy as PortBusy {
             response.busyPort = busy.port; response.holder = busy.holder
-            response.error = "Порт \(busy.port) занят"
+            response.error = L("Port \(busy.port) is busy", "Порт \(busy.port) занят", "端口 \(busy.port) 已被占用")
         } catch { response.error = error.localizedDescription }
         touch()
         guard let data = try? JSONEncoder().encode(response), Socket.writeLine(fd, data) else { return false }
@@ -106,7 +109,7 @@ public final class Daemon {
     private func handle(_ r: Request) throws -> Response {
         var out = Response()
         func id() throws -> String {
-            guard let id = r.id else { throw HomeportError("Не указано, с чем работать") }
+            guard let id = r.id else { throw HomeportError(L("Nothing to work with was given", "Не указано, с чем работать", "未指定操作对象")) }
             return id
         }
         switch r.method {
@@ -117,12 +120,12 @@ public final class Daemon {
             out.snapshot = engine.snapshot()
             if let since = r.since { out.events = engine.events(after: since) }
         case "saveProject":
-            guard let project = r.project else { throw HomeportError("Нет проекта") }
+            guard let project = r.project else { throw HomeportError(L("No project given", "Нет проекта", "缺少项目")) }
             out.project = try engine.save(project: project)
         case "deleteProject":
             try engine.deleteProject(try id())
         case "saveCommand":
-            guard let command = r.command else { throw HomeportError("Нет команды") }
+            guard let command = r.command else { throw HomeportError(L("No command given", "Нет команды", "缺少命令")) }
             out.command = try engine.save(command: command, in: try id())
         case "deleteCommand":
             out.projectRemoved = try engine.deleteCommand(try id())
@@ -141,7 +144,7 @@ public final class Daemon {
         case "dismiss":
             engine.dismiss(run: try id())
         case "git":
-            guard let op = r.git else { throw HomeportError("Не указано действие") }
+            guard let op = r.git else { throw HomeportError(L("No action given", "Не указано действие", "未指定操作")) }
             let run = try engine.perform(op, project: try id(), place: r.place)
             waitUntil(r.wait ?? 0) { !(self.engine.run(run.id)?.phase.isActive ?? false) }
             out.run = engine.run(run.id) ?? run
@@ -149,10 +152,10 @@ public final class Daemon {
         case "branches": out.branches = try engine.branches(try id())
         case "usage": out.usage = try engine.usage(try id(), place: r.place)
         case "log":
-            guard let run = engine.run(try id()) else { throw HomeportError("Лога нет") }
+            guard let run = engine.run(try id()) else { throw HomeportError(L("There is no log", "Лога нет", "没有日志")) }
             out.log = LogFile.read(run.logPath, from: r.from ?? -1)
         default:
-            throw HomeportError("Неизвестный запрос \(r.method)")
+            throw HomeportError(L("Unknown request \(r.method)", "Неизвестный запрос \(r.method)", "未知请求 \(r.method)"))
         }
         return out
     }
@@ -169,7 +172,10 @@ public final class Daemon {
             let run = engine.snapshot().activeRuns.first { $0.id == runId }
             guard let run else { return }
             guard run.ours || r.kill == run.leader else {
-                throw HomeportError("Сервер запущен не из приложения. Чтобы погасить его, нужно подтверждение в окне")
+                throw HomeportError(L(
+                    "The server was not started from Homeport. Stopping it needs a confirmation in the window",
+                    "Сервер запущен не из приложения. Чтобы погасить его, нужно подтверждение в окне",
+                    "该服务器不是从 Homeport 启动的，停止它需要在窗口中确认"))
             }
             return try freePort(run.leader)
         }

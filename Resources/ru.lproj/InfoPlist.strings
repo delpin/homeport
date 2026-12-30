@@ -1,2 +1,6 @@
 "CFBundleName" = "Homeport";
 "CFBundleDisplayName" = "Homeport";
+"NSDesktopFolderUsageDescription" = "На рабочем столе лежат проекты, которые запускает приложение.";
+"NSDocumentsFolderUsageDescription" = "Доступ нужен, чтобы запускать проекты из этой папки.";
+"NSDownloadsFolderUsageDescription" = "Доступ нужен, чтобы запускать проекты из этой папки.";
+"Project folder" = "Папка проекта";

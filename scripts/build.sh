@@ -15,7 +15,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build $flags --show-bin-path)/Homeport" "$app/Contents/MacOS/Homeport"
 cp Resources/Info.plist "$app/Contents/Info.plist"
-cp -R Resources/ru.lproj "$app/Contents/Resources/"
+cp -R Resources/*.lproj "$app/Contents/Resources/"
 if [[ ! -f build/AppIcon.icns || scripts/icon.swift -nt build/AppIcon.icns ]]; then
   swift scripts/icon.swift build/AppIcon.iconset
   iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns

@@ -32,12 +32,15 @@ public enum PackageFile {
     public static func folder(for path: String) throws -> String {
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else {
-            throw HomeportError("Не нашёл «\(shortPath(path))»")
+            throw HomeportError(L("Could not find “\(shortPath(path))”", "Не нашёл «\(shortPath(path))»", "找不到“\(shortPath(path))”"))
         }
         if isDir.boolValue { return path }
         let name = (path as NSString).lastPathComponent
         guard name == "package.json" || locks.contains(where: { $0.0 == name }) else {
-            throw HomeportError("«\(name)» не подходит. Перетащите папку проекта или package.json")
+            throw HomeportError(L(
+                "“\(name)” won’t do. Drop a project folder or a package.json",
+                "«\(name)» не подходит. Перетащите папку проекта или package.json",
+                "“\(name)”不适用，请拖入项目文件夹或 package.json"))
         }
         return (path as NSString).deletingLastPathComponent
     }
@@ -55,11 +58,17 @@ public enum PackageFile {
         let folder = try folder(for: path)
         let file = folder + "/package.json"
         guard FileManager.default.fileExists(atPath: file) else {
-            throw HomeportError("В папке «\(shortPath(folder))» нет package.json")
+            throw HomeportError(L(
+                "There is no package.json in “\(shortPath(folder))”",
+                "В папке «\(shortPath(folder))» нет package.json",
+                "文件夹“\(shortPath(folder))”中没有 package.json"))
         }
-        guard let json = read(folder) else { throw HomeportError("package.json не читается: в нём ошибка") }
+        guard let json = read(folder) else { throw HomeportError(L(
+            "package.json cannot be read: it contains an error",
+            "package.json не читается: в нём ошибка",
+            "无法读取 package.json：文件有错误")) }
         let scripts = json["scripts"] as? [String: String] ?? [:]
-        guard !scripts.isEmpty else { throw HomeportError("В package.json нет scripts") }
+        guard !scripts.isEmpty else { throw HomeportError(L("package.json has no scripts", "В package.json нет scripts", "package.json 中没有 scripts")) }
         let (manager, reason) = manager(for: folder, json: json)
         let items = order(of: scripts, file: file).map { name -> ImportItem in
             let body = scripts[name] ?? ""
@@ -81,9 +90,9 @@ public enum PackageFile {
             current = (current as NSString).deletingLastPathComponent
         }
         if let declared = (json["packageManager"] as? String)?.split(separator: "@").first {
-            return (String(declared), "packageManager в package.json")
+            return (String(declared), L("packageManager in package.json", "packageManager в package.json", "package.json 中的 packageManager"))
         }
-        return ("npm", "lock-файла нет")
+        return ("npm", L("no lockfile", "lock-файла нет", "没有 lock 文件"))
     }
 
     static func call(_ manager: String, _ script: String) -> String {
@@ -110,42 +119,94 @@ public enum PackageFile {
     }
 }
 
-/// Черновик русского названия. Человек поправит, поэтому незнакомые слова остаются как есть.
+/// Черновик названия на языке человека. Он поправит, поэтому незнакомые слова остаются как есть.
 public enum ScriptTitle {
-    static let whole = [
-        "start": "Запустить", "dev": "Запустить для разработки", "serve": "Запустить", "server": "Запустить сервер",
-        "dev:host": "Запустить хост", "build": "Собрать", "preview": "Посмотреть сборку", "test": "Тесты",
-        "test:unit": "Юнит-тесты", "test:integration": "Интеграционные тесты", "test:e2e": "E2E-тесты",
-        "test:watch": "Тесты, следить за файлами", "e2e": "E2E-тесты", "lint": "Проверить код", "lint:fix": "Исправить код",
-        "lint-fix": "Исправить код", "format": "Отформатировать код", "typecheck": "Проверить типы",
-        "type-check": "Проверить типы", "tsc": "Проверить типы", "prepare": "Подготовка после установки",
-        "postinstall": "После установки", "preinstall": "Перед установкой", "clean": "Очистить", "deploy": "Выложить",
-        "storybook": "Storybook", "cypress:open": "Открыть Cypress", "cypress:run": "Тесты Cypress",
-        "coverage": "Покрытие тестами", "generate": "Сгенерировать", "codegen": "Сгенерировать код",
-        "init-env": "Создать .env", "release": "Выпустить версию", "migrate": "Миграции базы", "seed": "Наполнить базу",
+    private typealias Texts = [String: (en: String, ru: String, zh: String)]
+    private static let whole: Texts = [
+        "start": ("Start", "Запустить", "启动"),
+        "dev": ("Start for development", "Запустить для разработки", "启动开发环境"),
+        "serve": ("Start", "Запустить", "启动"),
+        "server": ("Start server", "Запустить сервер", "启动服务器"),
+        "dev:host": ("Start host", "Запустить хост", "启动宿主应用"),
+        "build": ("Build", "Собрать", "构建"),
+        "preview": ("Preview build", "Посмотреть сборку", "预览构建结果"),
+        "test": ("Tests", "Тесты", "测试"),
+        "test:unit": ("Unit tests", "Юнит-тесты", "单元测试"),
+        "test:integration": ("Integration tests", "Интеграционные тесты", "集成测试"),
+        "test:e2e": ("E2E tests", "E2E-тесты", "E2E 测试"),
+        "test:watch": ("Tests, watch files", "Тесты, следить за файлами", "测试，监视文件"),
+        "e2e": ("E2E tests", "E2E-тесты", "E2E 测试"),
+        "lint": ("Lint code", "Проверить код", "检查代码"),
+        "lint:fix": ("Fix code", "Исправить код", "修复代码"),
+        "lint-fix": ("Fix code", "Исправить код", "修复代码"),
+        "format": ("Format code", "Отформатировать код", "格式化代码"),
+        "typecheck": ("Check types", "Проверить типы", "检查类型"),
+        "type-check": ("Check types", "Проверить типы", "检查类型"),
+        "tsc": ("Check types", "Проверить типы", "检查类型"),
+        "prepare": ("Prepare after install", "Подготовка после установки", "安装后准备"),
+        "postinstall": ("After install", "После установки", "安装之后"),
+        "preinstall": ("Before install", "Перед установкой", "安装之前"),
+        "clean": ("Clean", "Очистить", "清理"),
+        "deploy": ("Deploy", "Выложить", "部署"),
+        "storybook": ("Storybook", "Storybook", "Storybook"),
+        "cypress:open": ("Open Cypress", "Открыть Cypress", "打开 Cypress"),
+        "cypress:run": ("Cypress tests", "Тесты Cypress", "Cypress 测试"),
+        "coverage": ("Test coverage", "Покрытие тестами", "测试覆盖率"),
+        "generate": ("Generate", "Сгенерировать", "生成"),
+        "codegen": ("Generate code", "Сгенерировать код", "生成代码"),
+        "init-env": ("Create .env", "Создать .env", "创建 .env"),
+        "release": ("Release a version", "Выпустить версию", "发布版本"),
+        "migrate": ("Database migrations", "Миграции базы", "数据库迁移"),
+        "seed": ("Seed the database", "Наполнить базу", "填充数据库"),
     ]
-    static let parts = [
-        "staging": "стенд staging", "stage": "стенд stage", "prod": "продакшен", "production": "продакшен", "dev": "стенд dev",
-        "ci": "для CI", "watch": "следить за файлами", "ui": "в окне", "unit": "юнит", "integration": "интеграция",
-        "e2e": "E2E", "fix": "с исправлением", "full": "полностью", "visual": "внешний вид", "update": "обновить эталоны",
-        "docker": "в Docker", "seed": "подготовить данные", "smoke": "быстрая проверка", "chrome": "в Chrome",
-        "windows": "для Windows", "report": "отчёт", "bundle": "размер сборки", "debug": "отладка", "open": "открыть",
-        "run": "запуск", "host": "хост", "local": "локально", "all": "всё", "coverage": "с покрытием", "break": "с поломками",
-        "cloud": "облако",
+    private static let parts: Texts = [
+        "staging": ("staging", "стенд staging", "staging 环境"),
+        "stage": ("stage", "стенд stage", "stage 环境"),
+        "prod": ("production", "продакшен", "生产环境"),
+        "production": ("production", "продакшен", "生产环境"),
+        "dev": ("dev environment", "стенд dev", "dev 环境"),
+        "ci": ("for CI", "для CI", "用于 CI"),
+        "watch": ("watch files", "следить за файлами", "监视文件"),
+        "ui": ("in a window", "в окне", "窗口模式"),
+        "unit": ("unit", "юнит", "单元"),
+        "integration": ("integration", "интеграция", "集成"),
+        "e2e": ("E2E", "E2E", "E2E"),
+        "fix": ("with fixes", "с исправлением", "自动修复"),
+        "full": ("full", "полностью", "完整"),
+        "visual": ("visual", "внешний вид", "外观"),
+        "update": ("update snapshots", "обновить эталоны", "更新基准"),
+        "docker": ("in Docker", "в Docker", "在 Docker 中"),
+        "seed": ("prepare data", "подготовить данные", "准备数据"),
+        "smoke": ("smoke check", "быстрая проверка", "快速检查"),
+        "chrome": ("in Chrome", "в Chrome", "在 Chrome 中"),
+        "windows": ("for Windows", "для Windows", "用于 Windows"),
+        "report": ("report", "отчёт", "报告"),
+        "bundle": ("bundle size", "размер сборки", "构建体积"),
+        "debug": ("debug", "отладка", "调试"),
+        "open": ("open", "открыть", "打开"),
+        "run": ("run", "запуск", "运行"),
+        "host": ("host", "хост", "宿主应用"),
+        "local": ("locally", "локально", "本地"),
+        "all": ("all", "всё", "全部"),
+        "coverage": ("with coverage", "с покрытием", "含覆盖率"),
+        "break": ("with breakage", "с поломками", "含故障"),
+        "cloud": ("cloud", "облако", "云端"),
     ]
+    private static func pick(_ key: String, _ texts: Texts) -> String? { texts[key].map { L($0.en, $0.ru, $0.zh) } }
 
     public static func draft(_ script: String) -> String {
-        if let title = whole[script] { return title }
+        if let title = pick(script, whole) { return title }
+        let comma = L(", ", ", ", "，")
         let words = script.split(whereSeparator: { ":-_".contains($0) }).map(String.init)
         // Самое длинное известное начало, остальное уточнением: start:staging → «Запустить, стенд staging».
         for count in stride(from: words.count - 1, to: 0, by: -1) {
             for separator in [":", "-"] {
-                if let head = whole[words.prefix(count).joined(separator: separator)] {
-                    return ([head] + words.dropFirst(count).map { parts[$0] ?? $0 }).joined(separator: ", ")
+                if let head = pick(words.prefix(count).joined(separator: separator), whole) {
+                    return ([head] + words.dropFirst(count).map { pick($0, parts) ?? $0 }).joined(separator: comma)
                 }
             }
         }
-        let text = words.map { parts[$0] ?? $0 }.joined(separator: ", ")
+        let text = words.map { pick($0, parts) ?? $0 }.joined(separator: comma)
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 }

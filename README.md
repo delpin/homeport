@@ -16,9 +16,11 @@ you in a native Mac app, they over MCP.
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue)
 [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[For AI agents](#made-for-ai-agents) · [Install](#install) · [What it does](#what-it-does) · [MCP](#mcp-for-ai-agents) · [Architecture](#architecture) · [По-русски](README.ru.md)
+[For AI agents](#made-for-ai-agents) · [Install](#install) · [What it does](#what-it-does) · [MCP](#mcp-for-ai-agents) · [Architecture](#architecture)
 
-<img src="docs/demo.gif" width="820" alt="An agent starts two branches and runs the tests over MCP while the Homeport window updates live">
+**English** · [Русский](README.ru.md) · [简体中文](README.zh-CN.md)
+
+<img src="docs/en/demo.gif" width="820" alt="An agent starts two branches and runs the tests over MCP while the Homeport window updates live">
 
 <sub>Real MCP calls, real window. Every row changes the moment your agent does something.</sub>
 
@@ -96,11 +98,11 @@ Your list and logs stay in `~/Library/Application Support/Homeport`. Delete that
 </details>
 
 > [!NOTE]
-> The interface and the tool descriptions are in Russian for now. The buttons are few and the tool names are English, so agents work fine. An English interface is the next big thing on the list.
+> The app speaks English, Russian and Simplified Chinese and follows the language of your Mac. To pick another one just for Homeport, open *System Settings → General → Language & Region → Applications*. Agents always get English.
 
 ## What it does
 
-<img src="docs/main.png" width="820" alt="Main window: projects and worktrees on the left, commands with status, port and actions on the right">
+<img src="docs/en/main.png" width="820" alt="Main window: projects and worktrees on the left, commands with status, port and actions on the right">
 
 | | |
 |---|---|
@@ -116,7 +118,7 @@ Your list and logs stay in `~/Library/Application Support/Homeport`. Delete that
 
 Drop a folder or a `package.json` onto the window. Homeport reads the scripts, detects npm, pnpm, yarn or bun from the lockfile, finds ports and suggests names. Untick what you don't need.
 
-<img src="docs/import.png" width="560" alt="Import sheet: scripts from package.json with checkboxes, editable names and ports">
+<img src="docs/en/import.png" width="560" alt="Import sheet: scripts from package.json with checkboxes, editable names and ports">
 
 Not a Node project? Add any command by hand: a name, a folder, a shell line and, if it serves something, a port.
 
@@ -131,11 +133,11 @@ Not a Node project? Add any command by hand: a name, a folder, a shell line and,
 
 ### Logs right there
 
-<img src="docs/log.png" width="820" alt="Log panel under the list of commands">
+<img src="docs/en/log.png" width="820" alt="Log panel under the list of commands">
 
 ### No more `lsof -i :3000`
 
-<img src="docs/busy.png" width="304" alt="Dialog: port 3001 is held by Python from a known folder; stop it and start, or choose another port">
+<img src="docs/en/busy.png" width="260" alt="Dialog: port 3001 is held by Python from a known folder; stop it and start, or choose another port">
 
 ## MCP for AI agents
 
@@ -194,7 +196,7 @@ What an agent gets back:
 {
   "id": "2120c888",
   "port": 5180,
-  "status": "работает",            // "running"
+  "status": "running",
   "url": "http://localhost:5180",
   "worktree": "~/Developer/acme/storefront/.claude/worktrees/new-checkout"
 }
@@ -237,6 +239,7 @@ flowchart TB
 | `Sources/HomeportCore/Daemon.swift`, `Wire.swift` | Service and its socket protocol |
 | `Sources/HomeportCore/MCP.swift` | MCP server |
 | `Sources/HomeportCore/Git.swift` | Branches and worktrees |
+| `Sources/HomeportCore/Language.swift` | Interface languages |
 | `Tests` | Real processes, real ports, temporary repositories |
 
 ## Development
@@ -247,6 +250,8 @@ swift test --parallel      # tests use their own list and never touch yours
 ```
 
 `HOMEPORT_HOME=/some/folder` gives you a separate list with its own service, handy for experiments.
+
+Every text in the app is written in three languages side by side, `L("Stop", "Остановить", "停止")`, so a missing translation does not compile. To see the window in another language, run `build/Homeport.app/Contents/MacOS/Homeport -AppleLanguages "(zh-Hans)"`.
 
 A release is a tag: `git tag v1.2.3 && git push origin v1.2.3`. GitHub Actions builds the app, publishes it and updates the Homebrew formula.
 

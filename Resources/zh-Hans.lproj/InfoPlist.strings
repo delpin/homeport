@@ -1,0 +1,6 @@
+"CFBundleName" = "Homeport";
+"CFBundleDisplayName" = "Homeport";
+"NSDesktopFolderUsageDescription" = "Homeport 需要运行存放在桌面上的项目。";
+"NSDocumentsFolderUsageDescription" = "Homeport 需要访问此文件夹才能运行其中的项目。";
+"NSDownloadsFolderUsageDescription" = "Homeport 需要访问此文件夹才能运行其中的项目。";
+"Project folder" = "项目文件夹";

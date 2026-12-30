@@ -2,6 +2,8 @@ import XCTest
 @testable import HomeportCore
 
 final class ListTests: XCTestCase {
+    override func setUp() { Language.process = .ru }
+
     private func folder(_ files: [String: String]) throws -> String {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("homeport-\(newID())")
         for (name, text) in files {
