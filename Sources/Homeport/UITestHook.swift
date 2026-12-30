@@ -1,13 +1,13 @@
 import AppKit
-import ServersCore
+import HomeportCore
 
-/// Проверка окна без доступа к чужому экрану и мыши. Включается только переменной SERVERS_UI_TEST при запуске:
+/// Проверка окна без доступа к чужому экрану и мыши. Включается только переменной HOMEPORT_UI_TEST при запуске:
 /// в неё кладут путь к сокету, а сюда приходят щелчки, ввод и просьбы снять своё окно.
 enum UITestHook {
     private static var records: [String] = []
     private static let lock = NSLock()
     private static weak var openMenu: NSMenu?
-    static let path = ProcessInfo.processInfo.environment["SERVERS_UI_TEST"]
+    static let path = ProcessInfo.processInfo.environment["HOMEPORT_UI_TEST"]
 
     static func record(_ text: String) {
         guard path != nil else { return }
@@ -81,7 +81,7 @@ enum UITestHook {
             return "ok"
         case "drop":
             guard let view = app.window.contentView else { return "нет окна" }
-            let board = NSPasteboard(name: NSPasteboard.Name("servers-ui-test"))
+            let board = NSPasteboard(name: NSPasteboard.Name("homeport-ui-test"))
             board.clearContents()
             board.writeObjects([URL(fileURLWithPath: order["path"] as? String ?? "") as NSURL])
             let info = FakeDrag(window: app.window, board: board)
@@ -127,7 +127,7 @@ enum UITestHook {
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return false }
         let capture = unsafeBitCast(symbol, to: Capture.self)
         let options = CGWindowListOption.optionIncludingWindow.rawValue
-        let quality = CGWindowImageOption([.boundsIgnoreFraming, .nominalResolution]).rawValue
+        let quality = CGWindowImageOption([.boundsIgnoreFraming, .bestResolution]).rawValue
         guard let image = capture(.null, options, UInt32(window.windowNumber), quality)?.takeRetainedValue(),
               let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return false }
         return (try? data.write(to: URL(fileURLWithPath: path))) != nil

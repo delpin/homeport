@@ -1,5 +1,5 @@
 import AppKit
-import ServersCore
+import HomeportCore
 import SwiftUI
 import UserNotifications
 
@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         model.onQuestion = { [weak self] in self?.questions.append($0); self?.askNext() }
         model.onEvent = { [weak self] in self?.notify($0) }
         model.startPolling()
-        askForNotifications()
+        if UITestHook.path == nil { askForNotifications() }
         UITestHook.startIfAsked(self)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
-        window.title = "Серверы"
+        window.title = "Homeport"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
@@ -71,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         view.onDrop = { [model] in model.add(paths: $0) }
         window.contentView = view
         window.center()
-        if ProcessInfo.processInfo.environment["SERVERS_HOME"] == nil { window.setFrameAutosaveName("main") }
+        if ProcessInfo.processInfo.environment["HOMEPORT_HOME"] == nil { window.setFrameAutosaveName("main") }
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -244,8 +244,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return item
         }
         let menu = NSMenu()
-        menu.addItem(submenu("Серверы", [
-            item("О программе «Серверы»", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
+        menu.addItem(submenu("Homeport", [
+            item("О программе «Homeport»", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
             item("Скрыть", #selector(NSApplication.hide(_:)), "h"),
             item("Скрыть остальные", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]), .separator(),
             item("Выйти", #selector(NSApplication.terminate(_:)), "q"),

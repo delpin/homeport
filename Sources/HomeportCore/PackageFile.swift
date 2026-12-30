@@ -18,7 +18,7 @@ public struct ImportDraft: Codable, Equatable, Sendable {
     public var items: [ImportItem]
 }
 
-public struct ServersError: Error, LocalizedError, Equatable {
+public struct HomeportError: Error, LocalizedError, Equatable {
     public var message: String
     public init(_ message: String) { self.message = message }
     public var errorDescription: String? { message }
@@ -32,12 +32,12 @@ public enum PackageFile {
     public static func folder(for path: String) throws -> String {
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else {
-            throw ServersError("Не нашёл «\(shortPath(path))»")
+            throw HomeportError("Не нашёл «\(shortPath(path))»")
         }
         if isDir.boolValue { return path }
         let name = (path as NSString).lastPathComponent
         guard name == "package.json" || locks.contains(where: { $0.0 == name }) else {
-            throw ServersError("«\(name)» не подходит. Перетащите папку проекта или package.json")
+            throw HomeportError("«\(name)» не подходит. Перетащите папку проекта или package.json")
         }
         return (path as NSString).deletingLastPathComponent
     }
@@ -55,11 +55,11 @@ public enum PackageFile {
         let folder = try folder(for: path)
         let file = folder + "/package.json"
         guard FileManager.default.fileExists(atPath: file) else {
-            throw ServersError("В папке «\(shortPath(folder))» нет package.json")
+            throw HomeportError("В папке «\(shortPath(folder))» нет package.json")
         }
-        guard let json = read(folder) else { throw ServersError("package.json не читается: в нём ошибка") }
+        guard let json = read(folder) else { throw HomeportError("package.json не читается: в нём ошибка") }
         let scripts = json["scripts"] as? [String: String] ?? [:]
-        guard !scripts.isEmpty else { throw ServersError("В package.json нет scripts") }
+        guard !scripts.isEmpty else { throw HomeportError("В package.json нет scripts") }
         let (manager, reason) = manager(for: folder, json: json)
         let items = order(of: scripts, file: file).map { name -> ImportItem in
             let body = scripts[name] ?? ""

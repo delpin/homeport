@@ -1,11 +1,11 @@
 import XCTest
-@testable import ServersCore
+@testable import HomeportCore
 
 /// Настоящие процессы, но свой каталог: список пользователя проверки не видят.
 final class EngineTests: XCTestCase {
     static let home: String = {
-        let path = NSTemporaryDirectory() + "servers-test-\(getpid())"
-        setenv("SERVERS_HOME", path, 1)
+        let path = NSTemporaryDirectory() + "homeport-test-\(getpid())"
+        setenv("HOMEPORT_HOME", path, 1)
         return path
     }()
     var engine: Engine!
@@ -66,7 +66,7 @@ final class EngineTests: XCTestCase {
     }
 
     func testStopReachesDetachedServer() throws {
-        // Как background.mjs Морского боя: запустивший процесс вышел, сервер живёт в своей сессии.
+        // Как игровой сервер, уходящий в фон: запустивший процесс вышел, сервер живёт в своей сессии.
         let port = freePort()
         let script = "import subprocess,sys;subprocess.Popen([sys.executable,'-m','http.server','\(port)','--bind','127.0.0.1'],start_new_session=True)"
         let command = try add("python3 -c \"\(script)\"; sleep 1", port: port)

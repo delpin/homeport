@@ -1,0 +1,32 @@
+# git tag v1.2.3 && git push origin v1.2.3
+# Builds a universal app, publishes the release and points the Homebrew formula at it.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: git checkout -q "$GITHUB_SHA"
+      - run: ./scripts/build.sh --universal --zip
+      - run: gh release create "$VERSION" build/Homeport.zip --title "Homeport ${VERSION#v}" --generate-notes
+      - name: Update the Homebrew formula
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$VERSION.tar.gz"
+          curl -fsSL --retry 5 -o source.tar.gz "$url"
+          sha=$(shasum -a 256 source.tar.gz | cut -d' ' -f1)
+          git checkout -q main && git pull -q
+          sed -i '' -e "s|^  url .*|  url \"$url\"|" -e "s|^  sha256 .*|  sha256 \"$sha\"|" Formula/homeport.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Homebrew: Homeport ${VERSION#v}" Formula/homeport.rb && git push -q

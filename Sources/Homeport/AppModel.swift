@@ -1,5 +1,5 @@
 import AppKit
-import ServersCore
+import HomeportCore
 import SwiftUI
 
 enum Sheet: Identifiable {
@@ -43,7 +43,7 @@ struct Question: Identifiable {
 }
 
 /// У копии со своим каталогом и настройки свои.
-private let prefs = ProcessInfo.processInfo.environment["SERVERS_HOME"] == nil ? UserDefaults.standard : UserDefaults(suiteName: "local.servers.app.test")!
+private let prefs = ProcessInfo.processInfo.environment["HOMEPORT_HOME"] == nil ? UserDefaults.standard : UserDefaults(suiteName: "io.github.delpin.homeport.test")!
 
 @MainActor
 final class AppModel: ObservableObject {
@@ -66,7 +66,7 @@ final class AppModel: ObservableObject {
     @Published var pending: Set<String> = []
     @Published var notificationsOff = false
 
-    private let actions = DispatchQueue(label: "servers.actions", attributes: .concurrent)
+    private let actions = DispatchQueue(label: "homeport.actions", attributes: .concurrent)
     var onEvent: ((Event) -> Void)?
 
     init() { projectId = prefs.string(forKey: "project") }

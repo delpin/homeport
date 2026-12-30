@@ -1,4 +1,4 @@
-import ServersCore
+import HomeportCore
 import SwiftUI
 
 /// Общий вид листов: заголовок, содержимое, кнопки.

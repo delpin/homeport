@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Servers",
+    name: "Homeport",
     platforms: [.macOS(.v14)],
     targets: [
-        .target(name: "ServersCore"),
-        .executableTarget(name: "Servers", dependencies: ["ServersCore"]),
-        .testTarget(name: "ServersCoreTests", dependencies: ["ServersCore"]),
+        .target(name: "HomeportCore"),
+        .executableTarget(name: "Homeport", dependencies: ["HomeportCore"]),
+        .testTarget(name: "HomeportCoreTests", dependencies: ["HomeportCore"]),
     ],
     swiftLanguageVersions: [.v5]
 )

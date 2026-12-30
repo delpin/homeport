@@ -1,5 +1,5 @@
 import XCTest
-@testable import ServersCore
+@testable import HomeportCore
 
 /// Временный репозиторий с временным «сервером»: настоящие репозитории проверки не трогают.
 final class GitTests: XCTestCase {
@@ -11,7 +11,7 @@ final class GitTests: XCTestCase {
     override func setUpWithError() throws {
         _ = EngineTests.home
         try? FileManager.default.removeItem(atPath: EngineTests.home)
-        root = Git.real(NSTemporaryDirectory()) + "/servers-git-\(newID())"
+        root = Git.real(NSTemporaryDirectory()) + "/homeport-git-\(newID())"
         try sh("""
         mkdir -p "\(root!)" && cd "\(root!)" && git init -q --bare -b main origin.git && git clone -q origin.git repo 2>/dev/null && cd repo
         git config user.name Проба && git config user.email proba@example.com

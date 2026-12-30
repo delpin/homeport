@@ -1,9 +1,9 @@
 import XCTest
-@testable import ServersCore
+@testable import HomeportCore
 
 final class ListTests: XCTestCase {
     private func folder(_ files: [String: String]) throws -> String {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("servers-\(newID())")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("homeport-\(newID())")
         for (name, text) in files {
             let file = url.appendingPathComponent(name)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

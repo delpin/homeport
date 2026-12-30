@@ -10,7 +10,7 @@ public struct PortBusy: Error, Equatable {
 
 /// Список проектов и живые процессы. Все вызовы идут через одну очередь.
 public final class Engine {
-    private let queue = DispatchQueue(label: "servers.engine")
+    private let queue = DispatchQueue(label: "homeport.engine")
     private var projects: [Project] = []
     private var runs: [Run] = []
     private var events: [Event] = []
@@ -148,7 +148,7 @@ public final class Engine {
             var project = project
             project.name = project.name.trimmingCharacters(in: .whitespacesAndNewlines)
             project.folder = expandPath(project.folder)
-            guard !project.name.isEmpty else { throw ServersError("Дайте проекту название") }
+            guard !project.name.isEmpty else { throw HomeportError("Дайте проекту название") }
             try Self.checkFolder(project.folder)
             project.commands = try project.commands.map { try Self.clean($0, projectFolder: project.folder) }
             if let index = projects.firstIndex(where: { $0.id == project.id }) {
@@ -165,10 +165,10 @@ public final class Engine {
 
     public func deleteProject(_ id: String) throws {
         try queue.sync {
-            guard let index = projects.firstIndex(where: { $0.id == id }) else { throw ServersError("Такого проекта нет") }
+            guard let index = projects.firstIndex(where: { $0.id == id }) else { throw HomeportError("Такого проекта нет") }
             for command in projects[index].commands { try checkStopped(command) }
             for command in projects[index].commands { try forget(command) }
-            if runs.contains(where: { $0.commandId == Self.gitId(id) && $0.phase.isActive }) { throw ServersError("Дождитесь окончания действия с git") }
+            if runs.contains(where: { $0.commandId == Self.gitId(id) && $0.phase.isActive }) { throw HomeportError("Дождитесь окончания действия с git") }
             drop { $0.commandId == Self.gitId(id) }
             projects.remove(at: index)
             try saveProjects()
@@ -177,7 +177,7 @@ public final class Engine {
 
     public func save(command: Command, in projectId: String) throws -> Command {
         try queue.sync {
-            guard let p = projects.firstIndex(where: { $0.id == projectId }) else { throw ServersError("Такого проекта нет") }
+            guard let p = projects.firstIndex(where: { $0.id == projectId }) else { throw HomeportError("Такого проекта нет") }
             let command = try Self.clean(command, projectFolder: projects[p].folder)
             if let c = projects[p].commands.firstIndex(where: { $0.id == command.id }) {
                 projects[p].commands[c] = command
@@ -194,7 +194,7 @@ public final class Engine {
     @discardableResult
     public func deleteCommand(_ id: String) throws -> Bool {
         try queue.sync {
-            guard let (p, c) = find(id) else { throw ServersError("Такой команды нет") }
+            guard let (p, c) = find(id) else { throw HomeportError("Такой команды нет") }
             try forget(projects[p].commands[c])
             projects[p].commands.remove(at: c)
             let empty = projects[p].commands.isEmpty
@@ -207,7 +207,7 @@ public final class Engine {
     private static func checkFolder(_ path: String) throws {
         var isDir: ObjCBool = false
         guard path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else {
-            throw ServersError("Папки «\(shortPath(path))» нет")
+            throw HomeportError("Папки «\(shortPath(path))» нет")
         }
     }
 
@@ -217,25 +217,25 @@ public final class Engine {
             return value?.isEmpty == false ? value : nil
         }
         var command = command
-        guard let title = text(command.title) else { throw ServersError("Дайте команде название") }
-        guard let run = text(command.run) else { throw ServersError("Напишите, что запускать") }
+        guard let title = text(command.title) else { throw HomeportError("Дайте команде название") }
+        guard let run = text(command.run) else { throw HomeportError("Напишите, что запускать") }
         command.title = title; command.run = run
         command.folder = text(command.folder).map(expandPath)
         if command.folder == projectFolder { command.folder = nil }
         if let folder = command.folder { try checkFolder(folder) }
         command.url = text(command.url); command.portRun = text(command.portRun)
         if let port = command.port { try checkPort(port) }
-        if command.port == nil, run.contains("{port}") { throw ServersError("В команде есть {port}: укажите порт") }
+        if command.port == nil, run.contains("{port}") { throw HomeportError("В команде есть {port}: укажите порт") }
         if let portRun = command.portRun, !portRun.contains("{port}") {
-            throw ServersError("В команде для другого порта должно быть {port}")
+            throw HomeportError("В команде для другого порта должно быть {port}")
         }
-        if let url = command.url, URL(string: url)?.scheme == nil { throw ServersError("Адрес должен начинаться с http://") }
+        if let url = command.url, URL(string: url)?.scheme == nil { throw HomeportError("Адрес должен начинаться с http://") }
         if let health = command.health, URL(string: health.url)?.host == nil { command.health = nil }
         return command
     }
 
     private static func checkPort(_ port: Int) throws {
-        guard (1...65535).contains(port) else { throw ServersError("Порт должен быть числом от 1 до 65535") }
+        guard (1...65535).contains(port) else { throw HomeportError("Порт должен быть числом от 1 до 65535") }
     }
 
     private func find(_ commandId: String) -> (Int, Int)? {
@@ -247,7 +247,7 @@ public final class Engine {
 
     private func checkStopped(_ command: Command) throws {
         if runs.contains(where: { $0.commandId == command.id && $0.phase.isActive }) {
-            throw ServersError("«\(command.title)» работает. Сначала остановите её")
+            throw HomeportError("«\(command.title)» работает. Сначала остановите её")
         }
     }
 
@@ -276,7 +276,7 @@ public final class Engine {
         let folder = command.folder ?? projects[p].folder
         guard let place else { return folder }
         guard let state = git.state(projects[p].folder), state.worktrees.contains(where: { $0.path == place }) else {
-            throw ServersError("Такого worktree у проекта нет")
+            throw HomeportError("Такого worktree у проекта нет")
         }
         return try Git.mapped(folder, from: state.here.path, to: place)
     }
@@ -284,7 +284,7 @@ public final class Engine {
     /// Как будет выглядеть запуск на другом порту. nil в port — подобрать случайный.
     public func preview(_ commandId: String, place: String? = nil, port: Int?) throws -> (port: Int, line: PortLine) {
         let (command, folder, chosen) = try queue.sync {
-            guard let (p, c) = find(commandId) else { throw ServersError("Такой команды нет") }
+            guard let (p, c) = find(commandId) else { throw HomeportError("Такой команды нет") }
             let command = projects[p].commands[c]
             return (command, try self.folder(p, command, place: place), try port ?? randomPort())
         }
@@ -294,7 +294,7 @@ public final class Engine {
 
     private func randomPort() throws -> Int {
         let busy = Set(projects.flatMap { $0.commands.compactMap(\.port) } + runs.compactMap(\.wantedPort))
-        guard let port = FreePort.random(avoiding: busy) else { throw ServersError("Не нашёл свободного порта") }
+        guard let port = FreePort.random(avoiding: busy) else { throw HomeportError("Не нашёл свободного порта") }
         return port
     }
 
@@ -302,12 +302,12 @@ public final class Engine {
         if let asked { try Self.checkPort(asked) }
         let instance = extra ? try preview(commandId, place: place, port: asked) : nil
         return try queue.sync {
-            guard let (p, c) = find(commandId) else { throw ServersError("Такой команды нет") }
+            guard let (p, c) = find(commandId) else { throw HomeportError("Такой команды нет") }
             let command = projects[p].commands[c]
             let folder = try folder(p, command, place: place)
             func isMain(_ run: Run) -> Bool { run.commandId == command.id && !run.extra && run.place == place }
             if !extra, runs.contains(where: { isMain($0) && $0.phase.isActive }) {
-                throw ServersError("«\(command.title)» уже работает")
+                throw HomeportError("«\(command.title)» уже работает")
             }
             try Self.checkFolder(folder)
 
@@ -350,13 +350,13 @@ public final class Engine {
     static func gitId(_ project: String) -> String { "git:" + project }
 
     private func repository(_ projectId: String) throws -> (Project, GitState) {
-        guard let project = queue.sync(execute: { projects.first { $0.id == projectId } }) else { throw ServersError("Такого проекта нет") }
-        guard let state = git.refresh(project.folder) else { throw ServersError("Проект не в git") }
+        guard let project = queue.sync(execute: { projects.first { $0.id == projectId } }) else { throw HomeportError("Такого проекта нет") }
+        guard let state = git.refresh(project.folder) else { throw HomeportError("Проект не в git") }
         return (project, state)
     }
 
     private func place(_ path: String?, _ state: GitState) throws -> GitPlace {
-        guard let place = state.place(path) else { throw ServersError("Такого worktree у проекта нет") }
+        guard let place = state.place(path) else { throw HomeportError("Такого worktree у проекта нет") }
         return place
     }
 
@@ -384,23 +384,23 @@ public final class Engine {
         let (project, state): (Project, GitState)
         if op.kind == .install, path == nil {
             // Зависимости можно ставить и без git.
-            guard let found = queue.sync(execute: { projects.first { $0.id == projectId } }) else { throw ServersError("Такого проекта нет") }
+            guard let found = queue.sync(execute: { projects.first { $0.id == projectId } }) else { throw HomeportError("Такого проекта нет") }
             project = found
             let bare = GitPlace(path: found.folder, head: "", isMain: true)
             state = git.state(found.folder) ?? GitState(here: bare, worktrees: [], mainRoot: found.folder)
         } else { (project, state) = try repository(projectId) }
         let place = try place(path, state)
-        if op.kind == .switch, path != nil { throw ServersError("Ветку меняем только в основной папке: у worktree она своя") }
+        if op.kind == .switch, path != nil { throw HomeportError("Ветку меняем только в основной папке: у worktree она своя") }
         let folder = try path.map { try Git.mapped(project.folder, from: state.here.path, to: $0) } ?? project.folder
         let plan = try Git.plan(op, state: state, place: place, projectFolder: folder, install: project.install)
 
         return try queue.sync {
             let id = Self.gitId(projectId)
             if let busy = runs.first(where: { $0.commandId == id && $0.phase.isActive && ($0.place == path || op.kind == .addWorktree || op.kind == .removeWorktree) }) {
-                throw ServersError("Подождите: ещё идёт «\(busy.operation ?? "")»")
+                throw HomeportError("Подождите: ещё идёт «\(busy.operation ?? "")»")
             }
             if op.kind == .removeWorktree, runs.contains(where: { $0.place == path && $0.phase.isActive }) {
-                throw ServersError("В этом worktree работают команды. Сначала остановите их")
+                throw HomeportError("В этом worktree работают команды. Сначала остановите их")
             }
             let env = plan.env.merging(["GIT_TERMINAL_PROMPT": "0", "GIT_EDITOR": "true"]) { mine, _ in mine }
             var run = try launch(plan.line, shown: plan.shown, folder: plan.folder, env: env, port: nil, passPort: false)
@@ -426,7 +426,7 @@ public final class Engine {
     /// Гасит запуск вместе со всеми потомками. Окончания ждёт тик.
     public func stop(run id: String) throws {
         try queue.sync {
-            guard let index = runs.firstIndex(where: { $0.id == id }) else { throw ServersError("Такого запуска нет") }
+            guard let index = runs.firstIndex(where: { $0.id == id }) else { throw HomeportError("Такого запуска нет") }
             guard runs[index].phase.isActive else { return }
             beginStop(index, table: ProcessTable.all())
             saveRuns()
@@ -445,7 +445,7 @@ public final class Engine {
     public func kill(holder ref: ProcRef, force: Bool = false) throws {
         try queue.sync {
             guard let proc = ProcessTable.one(ref.pid), proc.ref == ref, !proc.isZombie else { return }
-            guard proc.uid == getuid() else { throw ServersError("«\(proc.name)» запущен другим пользователем, погасить его нельзя") }
+            guard proc.uid == getuid() else { throw HomeportError("«\(proc.name)» запущен другим пользователем, погасить его нельзя") }
             signal([ref], force ? SIGKILL : SIGTERM)
         }
     }

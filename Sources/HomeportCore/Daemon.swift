@@ -50,7 +50,7 @@ public final class Daemon {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         guard fd >= 0, try Socket.withAddress(Paths.socket, { bind(fd, $0, $1) }) == 0, Darwin.listen(fd, 32) == 0 else {
-            throw ServersError("Не открылся сокет: \(String(cString: strerror(errno)))")
+            throw HomeportError("Не открылся сокет: \(String(cString: strerror(errno)))")
         }
         chmod(Paths.socket, 0o600)
         return fd
@@ -106,7 +106,7 @@ public final class Daemon {
     private func handle(_ r: Request) throws -> Response {
         var out = Response()
         func id() throws -> String {
-            guard let id = r.id else { throw ServersError("Не указано, с чем работать") }
+            guard let id = r.id else { throw HomeportError("Не указано, с чем работать") }
             return id
         }
         switch r.method {
@@ -117,12 +117,12 @@ public final class Daemon {
             out.snapshot = engine.snapshot()
             if let since = r.since { out.events = engine.events(after: since) }
         case "saveProject":
-            guard let project = r.project else { throw ServersError("Нет проекта") }
+            guard let project = r.project else { throw HomeportError("Нет проекта") }
             out.project = try engine.save(project: project)
         case "deleteProject":
             try engine.deleteProject(try id())
         case "saveCommand":
-            guard let command = r.command else { throw ServersError("Нет команды") }
+            guard let command = r.command else { throw HomeportError("Нет команды") }
             out.command = try engine.save(command: command, in: try id())
         case "deleteCommand":
             out.projectRemoved = try engine.deleteCommand(try id())
@@ -141,7 +141,7 @@ public final class Daemon {
         case "dismiss":
             engine.dismiss(run: try id())
         case "git":
-            guard let op = r.git else { throw ServersError("Не указано действие") }
+            guard let op = r.git else { throw HomeportError("Не указано действие") }
             let run = try engine.perform(op, project: try id(), place: r.place)
             waitUntil(r.wait ?? 0) { !(self.engine.run(run.id)?.phase.isActive ?? false) }
             out.run = engine.run(run.id) ?? run
@@ -149,10 +149,10 @@ public final class Daemon {
         case "branches": out.branches = try engine.branches(try id())
         case "usage": out.usage = try engine.usage(try id(), place: r.place)
         case "log":
-            guard let run = engine.run(try id()) else { throw ServersError("Лога нет") }
+            guard let run = engine.run(try id()) else { throw HomeportError("Лога нет") }
             out.log = LogFile.read(run.logPath, from: r.from ?? -1)
         default:
-            throw ServersError("Неизвестный запрос \(r.method)")
+            throw HomeportError("Неизвестный запрос \(r.method)")
         }
         return out
     }
@@ -169,7 +169,7 @@ public final class Daemon {
             let run = engine.snapshot().activeRuns.first { $0.id == runId }
             guard let run else { return }
             guard run.ours || r.kill == run.leader else {
-                throw ServersError("Сервер запущен не из приложения. Чтобы погасить его, нужно подтверждение в окне")
+                throw HomeportError("Сервер запущен не из приложения. Чтобы погасить его, нужно подтверждение в окне")
             }
             return try freePort(run.leader)
         }

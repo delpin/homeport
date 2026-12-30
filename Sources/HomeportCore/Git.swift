@@ -161,7 +161,7 @@ enum Git {
 
     static func changes(in folder: String) throws -> [GitChange] {
         let status = run(["status", "--porcelain=v1", "-z", "--untracked-files=all"], in: folder)
-        guard status.code == 0 else { throw ServersError(status.err) }
+        guard status.code == 0 else { throw HomeportError(status.err) }
         var out: [GitChange] = []
         var skipNext = false
         for item in status.out.split(separator: "\0") {
@@ -185,7 +185,7 @@ enum Git {
     static func branches(in folder: String) throws -> [GitBranch] {
         let format = "%(refname)%09%(worktreepath)%09%(symref)"
         let refs = run(["for-each-ref", "--sort=-committerdate", "--format=\(format)", "refs/heads", "refs/remotes"], in: folder)
-        guard refs.code == 0 else { throw ServersError(refs.err) }
+        guard refs.code == 0 else { throw HomeportError(refs.err) }
         var local: [GitBranch] = [], remote: [GitBranch] = []
         for line in refs.out.split(separator: "\n") {
             let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
@@ -226,11 +226,11 @@ enum Git {
     /// Собирает действие. Имена и сообщения уходят переменными, поэтому кавычки в них безопасны.
     static func plan(_ op: GitOp, state: GitState, place: GitPlace, projectFolder: String, install: String?) throws -> GitPlan {
         func pushLine() throws -> String {
-            guard place.branch != nil else { throw ServersError("Открыт отдельный коммит, а не ветка: пушить нечего") }
+            guard place.branch != nil else { throw HomeportError("Открыт отдельный коммит, а не ветка: пушить нечего") }
             return place.upstream == nil ? "git push -u origin HEAD" : "git push"
         }
         func text(_ value: String?, _ message: String) throws -> String {
-            guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { throw ServersError(message) }
+            guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { throw HomeportError(message) }
             return value
         }
         func switchLine(_ branch: GitBranch) -> (String, [String: String]) {
@@ -244,14 +244,14 @@ enum Git {
             return GitPlan(title: "Push", shown: line, line: line, folder: place.path)
 
         case .pull:
-            guard place.upstream != nil else { throw ServersError("У ветки «\(place.title)» нет пары на сервере, пулить неоткуда") }
+            guard place.upstream != nil else { throw HomeportError("У ветки «\(place.title)» нет пары на сервере, пулить неоткуда") }
             let line = "git pull --ff-only"
             return GitPlan(title: "Pull", shown: line, line: line, folder: place.path)
 
         case .commit, .switch:
             var lines: [String] = [], shown: [String] = [], env: [String: String] = [:], title: [String] = []
             if op.kind == .commit || op.message != nil {
-                guard place.branch != nil else { throw ServersError("Открыт отдельный коммит, а не ветка: сначала перейдите на ветку") }
+                guard place.branch != nil else { throw HomeportError("Открыт отдельный коммит, а не ветка: сначала перейдите на ветку") }
                 let message = try text(op.message, "Напишите, что изменилось")
                 env["MESSAGE"] = message
                 lines += [hideWorktrees, "git add -A", "git commit -m \"$MESSAGE\""]
@@ -260,9 +260,9 @@ enum Git {
                 if op.push == true { let push = try pushLine(); lines.append(push); shown.append(push); title.append("push") }
             }
             if op.kind == .switch {
-                guard let branch = op.branch else { throw ServersError("Выберите ветку") }
+                guard let branch = op.branch else { throw HomeportError("Выберите ветку") }
                 if let folder = branch.openIn, folder != place.path {
-                    throw ServersError("Ветка «\(branch.name)» уже открыта в \(shortPath(folder))")
+                    throw HomeportError("Ветка «\(branch.name)» уже открыта в \(shortPath(folder))")
                 }
                 let (line, extra) = switchLine(branch)
                 lines.append(line); env.merge(extra) { $1 }
@@ -274,30 +274,30 @@ enum Git {
 
         case .install:
             guard let line = install ?? installLine(in: projectFolder) else {
-                throw ServersError("Не понял, как ставить зависимости: нет package.json. Команду можно задать в настройках проекта")
+                throw HomeportError("Не понял, как ставить зависимости: нет package.json. Команду можно задать в настройках проекта")
             }
             return GitPlan(title: "Зависимости", shown: line, line: line, folder: projectFolder)
 
         case .addWorktree:
             let name = try text(op.name, "Дайте worktree имя")
             guard name.range(of: "^[\\p{L}\\p{N}][\\p{L}\\p{N}._-]*$", options: .regularExpression) != nil else {
-                throw ServersError("В имени папки можно буквы, цифры, точку, дефис и подчёркивание")
+                throw HomeportError("В имени папки можно буквы, цифры, точку, дефис и подчёркивание")
             }
             let target = state.mainRoot + "/.claude/worktrees/" + name
-            guard !FileManager.default.fileExists(atPath: target) else { throw ServersError("Папка «\(shortPath(target))» уже есть") }
+            guard !FileManager.default.fileExists(atPath: target) else { throw HomeportError("Папка «\(shortPath(target))» уже есть") }
             var env = ["TARGET": target]
             var lines = [hideWorktrees], shown: [String] = []
             if let new = op.newBranch {
                 let new = try text(new, "Дайте ветке имя")
                 guard run(["check-ref-format", "--branch", new], in: state.mainRoot).code == 0 else {
-                    throw ServersError("Git не примет такое имя ветки: «\(new)»")
+                    throw HomeportError("Git не примет такое имя ветки: «\(new)»")
                 }
                 env["BRANCH"] = new; env["BASE"] = try text(op.base, "Выберите, от чего отвести ветку")
                 lines.append("git worktree add --no-track -b \"$BRANCH\" \"$TARGET\" \"$BASE\"")
                 shown.append("git worktree add -b \(new) \(shortPath(target)) \(env["BASE"]!)")
             } else {
-                guard let branch = op.branch else { throw ServersError("Выберите ветку") }
-                if let folder = branch.openIn { throw ServersError("Ветка «\(branch.name)» уже открыта в \(shortPath(folder))") }
+                guard let branch = op.branch else { throw HomeportError("Выберите ветку") }
+                if let folder = branch.openIn { throw HomeportError("Ветка «\(branch.name)» уже открыта в \(shortPath(folder))") }
                 env["BRANCH"] = branch.name
                 if let remote = branch.remote {
                     env["REMOTE"] = remote
@@ -322,13 +322,13 @@ enum Git {
                            folder: state.mainRoot, env: env)
 
         case .removeWorktree:
-            guard !place.isMain, place.path != state.here.path else { throw ServersError("Основную папку удалить нельзя") }
+            guard !place.isMain, place.path != state.here.path else { throw HomeportError("Основную папку удалить нельзя") }
             if let reason = place.locked {
-                throw ServersError("Worktree закреплён" + (reason.isEmpty ? "" : ": \(reason)") + ". Снимите закрепление: git worktree unlock")
+                throw HomeportError("Worktree закреплён" + (reason.isEmpty ? "" : ": \(reason)") + ". Снимите закрепление: git worktree unlock")
             }
-            if place.changed > 0 { throw ServersError("В worktree незакоммиченные файлы: \(place.changed). Сначала закоммитьте их") }
+            if place.changed > 0 { throw HomeportError("В worktree незакоммиченные файлы: \(place.changed). Сначала закоммитьте их") }
             if place.branch == nil, !place.missing, !headIsKept(in: place.path) {
-                throw ServersError("Коммиты этого worktree не входят ни в одну ветку и пропадут. Сначала создайте для них ветку")
+                throw HomeportError("Коммиты этого worktree не входят ни в одну ветку и пропадут. Сначала создайте для них ветку")
             }
             // Без --force: если git откажет, внутри есть что терять.
             let line = "git worktree remove \"$TARGET\""

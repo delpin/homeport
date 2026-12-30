@@ -1,5 +1,5 @@
 import Foundation
-import ServersCore
+import HomeportCore
 
 // Одна программа в трёх ролях: окно, фоновая служба и MCP-сервер для агентов.
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -9,7 +9,7 @@ case "daemon":
 case "mcp":
     MCPServer.main()
 case "import":
-    // Залить готовый список: Servers import файл.json
+    // Залить готовый список: Homeport import файл.json
     do {
         let data = try Data(contentsOf: URL(fileURLWithPath: arguments.dropFirst().first ?? ""))
         let client = Client()

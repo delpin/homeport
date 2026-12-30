@@ -29,9 +29,9 @@ public final class MCPServer {
             reply["result"] = [
                 "protocolVersion": versions.contains(asked) ? asked : versions[0],
                 "capabilities": ["tools": [String: Any]()],
-                "serverInfo": ["name": "servers", "title": "Серверы", "version": String(buildNumber)],
+                "serverInfo": ["name": "homeport", "title": "Homeport", "version": String(buildNumber)],
                 "instructions": """
-                Локальные проекты пользователя: dev-серверы, игры, тесты. Тот же список и те же процессы видны в окне «Серверы». \
+                Локальные проекты пользователя: dev-серверы, игры, тесты. Тот же список и те же процессы видны в окне «Homeport». \
                 Перед запуском dev-сервера посмотри list_commands: он может уже работать. Запускай и гаси серверы здесь, а не \
                 фоновым процессом в терминале, тогда пользователь видит их и может погасить. Гаси только то, что запустил сам \
                 или о чём попросил пользователь.
@@ -70,7 +70,7 @@ public final class MCPServer {
         if let folder = h.folder { text += ", папка \(folder)" }
         if let owner = h.owner { return text + ". Это команда «\(owner)», её можно остановить через stop_command, если она не нужна пользователю." }
         return text + ". Процесс запущен не из приложения, поэтому сам он не гасится. Запусти с new_instance: true на другом порту "
-            + "или попроси пользователя освободить порт в окне «Серверы»."
+            + "или попроси пользователя освободить порт в окне «Homeport»."
     }
 
     // MARK: Инструменты
@@ -129,7 +129,7 @@ public final class MCPServer {
     private func call(_ name: String, _ args: [String: Any]) throws -> Any {
         func text(_ key: String) -> String? { args[key] as? String }
         func need(_ key: String) throws -> String {
-            guard let value = text(key), !value.isEmpty else { throw ServersError("Нужен параметр \(key)") }
+            guard let value = text(key), !value.isEmpty else { throw HomeportError("Нужен параметр \(key)") }
             return value
         }
         switch name {
@@ -138,7 +138,7 @@ public final class MCPServer {
             var projects = try client.call(Request("state", wait: 5)).snapshot?.projects ?? []
             if let filter = text("project"), !filter.isEmpty {
                 projects = projects.filter { $0.id == filter || same($0.name, filter) }
-                if projects.isEmpty { throw ServersError("Проекта «\(filter)» нет") }
+                if projects.isEmpty { throw HomeportError("Проекта «\(filter)» нет") }
             }
             return ["projects": projects.map(describe)]
 
@@ -152,7 +152,7 @@ public final class MCPServer {
                 return ["added": try find(saved.id)]
             }
             guard let folder = text("project_folder") ?? text("folder") else {
-                throw ServersError("Проекта «\(wanted)» нет. Чтобы создать его, передай project_folder")
+                throw HomeportError("Проекта «\(wanted)» нет. Чтобы создать его, передай project_folder")
             }
             try client.call(Request("saveProject", project: Project(name: wanted, folder: folder, commands: [command])))
             return ["added": try find(command.id)]
@@ -160,7 +160,7 @@ public final class MCPServer {
         case "update_command":
             let id = try need("id")
             guard let project = try state().projects.first(where: { $0.commands.contains { $0.id == id } }),
-                  var command = project.commands.first(where: { $0.id == id })?.command else { throw ServersError("Команды \(id) нет") }
+                  var command = project.commands.first(where: { $0.id == id })?.command else { throw HomeportError("Команды \(id) нет") }
             if let value = text("title") { command.title = value }
             if let value = text("command") { command.run = value }
             if let value = text("folder") { command.folder = value }
@@ -178,15 +178,15 @@ public final class MCPServer {
         case "start_command":
             let id = try need("id")
             let extra = args["new_instance"] as? Bool ?? false
-            if args["port"] != nil && !extra { throw ServersError("port работает только вместе с new_instance: true") }
+            if args["port"] != nil && !extra { throw HomeportError("port работает только вместе с new_instance: true") }
             guard let project = try client.call(Request("state", wait: 60)).snapshot?.projects.first(where: { $0.commands.contains { $0.id == id } }),
                   let command = project.commands.first(where: { $0.id == id })?.command else {
-                throw ServersError("Команды \(id) нет")
+                throw HomeportError("Команды \(id) нет")
             }
             let place = try text("worktree").flatMap { try worktree($0, of: project) }
             let wait = args["wait_seconds"] as? Double ?? (command.port != nil || extra ? 60 : 2)
             guard let run = try client.call(Request("start", id: id, port: args["port"] as? Int, extra: extra, wait: wait, place: place)).run else {
-                throw ServersError("Служба не вернула запуск")
+                throw HomeportError("Служба не вернула запуск")
             }
             var out = describe(run, command)
             if run.phase == .failed || run.phase == .done && command.port != nil {
@@ -204,7 +204,7 @@ public final class MCPServer {
             // Погашенный экземпляр сразу уходит из списка, поэтому его отсутствие — это успех.
             let left = try state().projects.flatMap(\.commands).flatMap(\.runs).first { $0.id == run.id }
             if left?.phase.isActive == true {
-                throw ServersError("Ещё гаснет: процесс не ответил за 20 секунд. Проверь list_commands")
+                throw HomeportError("Ещё гаснет: процесс не ответил за 20 секунд. Проверь list_commands")
             }
             return "Остановлено." + (run.port.map { " Порт \($0) свободен." } ?? "")
 
@@ -214,20 +214,20 @@ public final class MCPServer {
             if run.external { return "Сервер поднят не этой командой, его вывода здесь нет." }
             return tail(run.id, lines: args["lines"] as? Int ?? 100)
 
-        default: throw ServersError("Нет инструмента \(name)")
+        default: throw HomeportError("Нет инструмента \(name)")
         }
     }
 
     /// nil — это сама папка проекта.
     private func worktree(_ name: String, of project: ProjectState) throws -> String? {
         guard !name.isEmpty else { return nil }
-        guard let git = project.git else { throw ServersError("Проект не в git, worktree у него нет") }
+        guard let git = project.git else { throw HomeportError("Проект не в git, worktree у него нет") }
         func fits(_ place: GitPlace) -> Bool {
             place.path == expandPath(name) || place.branch == name || (place.path as NSString).lastPathComponent == name
         }
         if fits(git.here) { return nil }
         if let found = git.worktrees.first(where: fits) { return found.path }
-        throw ServersError("Worktree «\(name)» нет. Есть: \(git.worktrees.map(\.title).joined(separator: ", "))")
+        throw HomeportError("Worktree «\(name)» нет. Есть: \(git.worktrees.map(\.title).joined(separator: ", "))")
     }
 
     private func same(_ a: String, _ b: String) -> Bool { a.compare(b, options: [.caseInsensitive]) == .orderedSame }
@@ -237,7 +237,7 @@ public final class MCPServer {
         let commands = snapshot.projects.flatMap(\.commands)
         if let command = commands.first(where: { $0.id == id }) { return command.main(in: nil) }
         if let run = commands.flatMap(\.runs).first(where: { $0.id == id }) { return run }
-        throw ServersError("Команды или экземпляра \(id) нет")
+        throw HomeportError("Команды или экземпляра \(id) нет")
     }
 
     private func tail(_ runId: String, lines: Int) -> String {
@@ -253,7 +253,7 @@ public final class MCPServer {
                 return out
             }
         }
-        throw ServersError("Команды \(id) нет")
+        throw HomeportError("Команды \(id) нет")
     }
 
     private func describe(_ project: ProjectState) -> [String: Any] {

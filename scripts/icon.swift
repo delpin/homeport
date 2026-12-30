@@ -1,4 +1,4 @@
-// Рисует значок: стопка из трёх серверов, у верхнего горит лампочка. Запуск: swift scripts/icon.swift <папка.iconset>
+// Рисует значок: якорь, в кольце которого горит зелёная лампочка работающего сервера. Запуск: swift scripts/icon.swift <папка.iconset>
 import AppKit
 
 let out = URL(fileURLWithPath: CommandLine.arguments[1])
@@ -15,14 +15,24 @@ for (name, size) in [("16x16", 16), ("16x16@2x", 32), ("32x32", 32), ("32x32@2x"
     }
     NSGradient(starting: NSColor(red: 0.20, green: 0.52, blue: 0.98, alpha: 1), ending: NSColor(red: 0.07, green: 0.28, blue: 0.72, alpha: 1))!
         .draw(in: box(100, 100, 824, 824, 186), angle: -90)
-    for (row, y) in [610, 440, 270].enumerated() {
-        NSColor.white.withAlphaComponent(row == 0 ? 1 : row == 1 ? 0.82 : 0.64).setFill()
-        box(250, CGFloat(y), 524, 140, 40).fill()
-        (row == 0 ? NSColor(red: 0.13, green: 0.75, blue: 0.38, alpha: 1) : NSColor(red: 0.07, green: 0.28, blue: 0.72, alpha: 0.45)).setFill()
-        box(302, CGFloat(y) + 44, 52, 52, 26).fill()
-        NSColor(red: 0.07, green: 0.28, blue: 0.72, alpha: 0.35).setFill()
-        box(560, CGFloat(y) + 58, 160, 24, 12).fill()
+    func at(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: x * k, y: y * k) }
+    NSColor.white.set()
+    let lines = NSBezierPath()
+    lines.lineWidth = 62 * k; lines.lineCapStyle = .round; lines.lineJoinStyle = .round
+    lines.move(to: at(512, 640)); lines.line(to: at(512, 262))
+    lines.move(to: at(396, 566)); lines.line(to: at(628, 566))
+    lines.move(to: at(512 + 220 * cos(192 * .pi / 180), 482 + 220 * sin(192 * .pi / 180)))
+    lines.appendArc(withCenter: at(512, 482), radius: 220 * k, startAngle: 192, endAngle: 348) // дуга с лапами
+    lines.stroke()
+    for side in [CGFloat(-1), 1] {
+        let fluke = NSBezierPath()
+        fluke.lineJoinStyle = .round; fluke.lineWidth = 24 * k
+        fluke.move(to: at(512 + side * 236, 530)); fluke.line(to: at(512 + side * 292, 408)); fluke.line(to: at(512 + side * 152, 430))
+        fluke.close(); fluke.fill(); fluke.stroke()
     }
+    box(418, 632, 188, 188, 94).fill()
+    NSColor(red: 0.13, green: 0.75, blue: 0.38, alpha: 1).setFill()
+    box(462, 676, 100, 100, 50).fill()
     NSGraphicsContext.restoreGraphicsState()
     try rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent("icon_\(name).png"))
 }

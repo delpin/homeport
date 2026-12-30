@@ -1,17 +1,242 @@
-# Серверы
+<div align="center">
 
-Окно для запуска локальных проектов и MCP-сервер к нему. macOS 14 и новее.
+<img src="docs/icon.png" width="112" alt="">
 
-- Собрать и поставить в `~/Applications`: `./scripts/build.sh --install`
-- Проверки: `swift test --parallel`
-- MCP подключён глобально: `claude mcp add --scope user servers -- ~/Applications/Servers.app/Contents/MacOS/Servers mcp`
+# Homeport
 
-## Как устроено
+**There's no place like 127.0.0.1**
 
-Одна программа в трёх ролях: окно (без аргументов), `daemon` и `mcp`. Список и процессы держит служба `daemon`: её поднимает
-окно или MCP, без работающих команд она сама выходит через две минуты. Поэтому окно и агенты видят одно и то же, а закрытие
-окна ничего не гасит.
+A home port for your localhost: start, stop and watch every dev server and git worktree<br>
+from one native Mac app, shared with your AI agents over MCP.
 
-Данные: `~/Library/Application Support/Servers` (`projects.json` — список, `logs` — вывод команд, `daemon.log` — журнал службы).
-Переменная `SERVERS_HOME` даёт отдельный список и службу, `SERVERS_UI_TEST=<сокет>` включает управление окном для проверок.
-После пересборки новая служба подхватывает работающие серверы, гасить их не нужно.
+[![CI](https://github.com/delpin/homeport/actions/workflows/ci.yml/badge.svg)](https://github.com/delpin/homeport/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/delpin/homeport)](https://github.com/delpin/homeport/releases/latest)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue)
+[![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[Install](#install) · [What it does](#what-it-does) · [MCP](#mcp-for-ai-agents) · [Architecture](#architecture) · [По-русски](README.ru.md)
+
+<img src="docs/demo.gif" width="820" alt="An agent starts two branches and runs the tests over MCP while the Homeport window updates live">
+
+<sub>Real MCP calls, real window. Every row changes the moment your agent does something.</sub>
+
+</div>
+
+## Why
+
+You have six projects, four terminals and one question: **what is running on port 3000?**
+
+Then AI agents arrive. Each one starts its own dev server in the background, in its own worktree, and forgets about it. A week later your Mac is hosting a small data centre.
+
+Homeport gives all of it one place to dock:
+
+- **You** see every server, its port, its branch and its log, and stop it with one click.
+- **Your agents** see the same list and use the same processes, so they find the server that is already up instead of starting a fifth one.
+- **Nothing gets lost.** Stopping a command stops its whole process tree, including children that detached from the terminal.
+
+## Install
+
+```bash
+brew tap delpin/homeport https://github.com/delpin/homeport
+brew trust delpin/homeport
+brew install homeport
+homeport
+```
+
+`brew trust` is Homebrew's own confirmation for third-party taps (Homebrew 6 and newer). The app is compiled on your Mac in under a minute, then `homeport` puts it into `~/Applications` and opens it.
+
+<details>
+<summary><b>Without Homebrew</b></summary>
+
+**Download.** Take `Homeport.zip` from the [latest release](https://github.com/delpin/homeport/releases/latest) (Apple Silicon and Intel), unzip it and move the app to Applications. The app is not notarized by Apple yet, so macOS blocks the first launch: open *System Settings → Privacy & Security* and press *Open Anyway*.
+
+**Build from source.** Needs Xcode or its Command Line Tools.
+
+```bash
+git clone https://github.com/delpin/homeport.git && cd homeport
+./scripts/build.sh --install
+```
+
+</details>
+
+<details>
+<summary><b>Update and uninstall</b></summary>
+
+```bash
+brew update && brew upgrade homeport && homeport
+```
+
+Running servers survive the update.
+
+```bash
+brew uninstall homeport && rm -rf ~/Applications/Homeport.app
+```
+
+Your list and logs stay in `~/Library/Application Support/Homeport`. Delete that folder too if you no longer need them.
+
+</details>
+
+> [!NOTE]
+> The interface and the tool descriptions are in Russian for now. The buttons are few and the tool names are English, so agents work fine. An English interface is the next big thing on the list.
+
+## What it does
+
+<img src="docs/main.png" width="820" alt="Main window: projects and worktrees on the left, commands with status, port and actions on the right">
+
+| | |
+|---|---|
+| 🚢 **Every project in one window** | Status, port, start time and log for dev servers, tests, builds, games: anything you can type into a shell |
+| 🌿 **Git worktrees as a tree** | Run the same command in any worktree. Create and remove worktrees, switch branches, commit, push and pull without leaving the window |
+| 👯 **Second instance** | Run another copy on a random free port or on the one you choose |
+| 🔍 **"Port is busy", explained** | See which process holds the port and from which folder. Someone else's process is stopped only after you confirm |
+| 🧹 **Clean stop** | The whole process tree goes down and the port is free again |
+| 🔔 **Notifications** | A server is up (click to open it), tests passed, a command crashed |
+| 🤖 **MCP server inside** | Seven tools for Claude Code, Cursor, Codex and any other MCP client |
+
+### Add a project in ten seconds
+
+Drop a folder or a `package.json` onto the window. Homeport reads the scripts, detects npm, pnpm, yarn or bun from the lockfile, finds ports and suggests names. Untick what you don't need.
+
+<img src="docs/import.png" width="560" alt="Import sheet: scripts from package.json with checkboxes, editable names and ports">
+
+Not a Node project? Add any command by hand: a name, a folder, a shell line and, if it serves something, a port.
+
+| Command | Port |
+|---|---|
+| `python3 manage.py runserver {port}` | 8000 |
+| `docker compose up` | 8080 |
+| `godot --path game` | |
+| `cargo watch -x run` | 3000 |
+
+`{port}` is replaced with the real port, so a second instance just works.
+
+### Logs right there
+
+<img src="docs/log.png" width="820" alt="Log panel under the list of commands">
+
+### No more `lsof -i :3000`
+
+<img src="docs/busy.png" width="304" alt="Dialog: port 3001 is held by Python from a known folder; stop it and start, or choose another port">
+
+## MCP for AI agents
+
+Connect once, and every session shares the same servers.
+
+**Claude Code**
+
+```bash
+claude mcp add --scope user homeport -- "$(brew --prefix)/bin/homeport" mcp
+```
+
+**Codex**
+
+```bash
+codex mcp add homeport -- "$(brew --prefix)/bin/homeport" mcp
+```
+
+**Cursor and other clients**
+
+```json
+{
+  "mcpServers": {
+    "homeport": { "command": "/opt/homebrew/bin/homeport", "args": ["mcp"] }
+  }
+}
+```
+
+Installed without Homebrew? The command is `~/Applications/Homeport.app/Contents/MacOS/Homeport mcp`, with `~` written out as a full path.
+
+### Tools
+
+| Tool | What it does |
+|---|---|
+| `list_commands` | Projects and commands with status, port, branch, worktrees and whoever holds a busy port |
+| `start_command` | Starts a command and waits for its port. Takes `worktree`, `new_instance` and `port` |
+| `stop_command` | Stops the command with all its children and waits until the port is free |
+| `read_log` | Last lines of the output |
+| `add_command` | Adds a command, and a project if there is none yet |
+| `update_command` | Changes a name, command line, folder or port |
+| `delete_command` | Removes a stopped command from the list. Project files are never touched |
+
+### Things to ask your agent
+
+> *Is the storefront already running? If not, start it and give me the link.*
+
+> *Start this worktree next to main so I can compare them.*
+
+> *The API crashed. Read its log and fix it.*
+
+> *Add all the useful scripts from this repo to Homeport.*
+
+What an agent gets back:
+
+```jsonc
+// start_command { "id": "web", "worktree": "feature/new-checkout", "new_instance": true, "port": 5180 }
+{
+  "id": "2120c888",
+  "port": 5180,
+  "status": "работает",            // "running"
+  "url": "http://localhost:5180",
+  "worktree": "~/Developer/acme/storefront/.claude/worktrees/new-checkout"
+}
+```
+
+### What agents cannot do
+
+- Stop a process that was not started from Homeport. That takes a confirmation in the window.
+- Commit, push, switch branches or remove worktrees. Git actions exist only in the window.
+
+They can add and run shell commands, just as they can in a terminal. Connect only agents you would trust with one.
+
+## Architecture
+
+One small Swift binary plays three roles. No Electron, no dependencies, no account, no telemetry.
+
+```mermaid
+flowchart LR
+    you([You]) --> app["Window<br/>SwiftUI"]
+    agent([AI agents]) -->|stdio| mcp["homeport mcp"]
+    app -->|Unix socket| daemon
+    mcp -->|Unix socket| daemon
+    subgraph daemon["Background service"]
+        engine["Engine<br/>state of every run"]
+        git["Git<br/>branches, worktrees"]
+    end
+    engine --> p1["npm run dev :5173"]
+    engine --> p2["same, worktree :5180"]
+    engine --> p3["npm test"]
+    daemon --- files[("projects.json<br/>runs.json, logs")]
+```
+
+- **The service owns the processes.** The window and every MCP session are just clients, which is why they always agree. Close the window and the servers keep running.
+- **It starts on demand** and exits on its own after two idle minutes. There is no login item.
+- **Processes outlive the service.** Each command runs in its own session and writes straight to its log file. After an update the new service picks up what is already running.
+- **Children are found by a mark in the environment**, not only by parent PID. A server that detached itself is still recognised and stopped: `SIGTERM` first, `SIGKILL` after six seconds.
+- **Status comes from the system**, not from parsing output: a server is up when its process tree really listens on a port.
+- **Everything stays local.** The socket and the data live in `~/Library/Application Support/Homeport`, readable only by you.
+
+| Path | Contents |
+|---|---|
+| `Sources/Homeport` | Window, sheets, notifications |
+| `Sources/HomeportCore/Engine.swift` | Starting, stopping, tracking processes and ports |
+| `Sources/HomeportCore/Daemon.swift`, `Wire.swift` | Service and its socket protocol |
+| `Sources/HomeportCore/MCP.swift` | MCP server |
+| `Sources/HomeportCore/Git.swift` | Branches and worktrees |
+| `Tests` | Real processes, real ports, temporary repositories |
+
+## Development
+
+```bash
+swift test --parallel      # tests use their own list and never touch yours
+./scripts/build.sh         # build/Homeport.app
+```
+
+`HOMEPORT_HOME=/some/folder` gives you a separate list with its own service, handy for experiments.
+
+A release is a tag: `git tag v1.2.3 && git push origin v1.2.3`. GitHub Actions builds the app, publishes it and updates the Homebrew formula.
+
+Ideas, bugs and pull requests are welcome in [issues](https://github.com/delpin/homeport/issues).
+
+## License
+
+[MIT](LICENSE)
