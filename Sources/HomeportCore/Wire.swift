@@ -117,7 +117,9 @@ public final class Client {
     private var fd: Int32 = -1
     private var reader: LineReader?
     private let lock = NSLock()
-    public init() {}
+    /// Только спрашивает: службу не поднимает, старую не сменяет и долго не ждёт. Нужно хуку, он работает перед каждой командой агента.
+    private let passive: Bool
+    public init(passive: Bool = false) { self.passive = passive }
     deinit { if fd >= 0 { close(fd) } }
 
     /// Отказ службы приходит как HomeportError, занятый порт — как PortBusy.
@@ -157,6 +159,13 @@ public final class Client {
     }
 
     private func connectOrLaunch() throws {
+        if passive {
+            guard tryConnect() else { throw HomeportError(L("The service is not running", "Служба не запущена", "服务未运行")) }
+            var limit = timeval(tv_sec: 1, tv_usec: 0)
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
+            return
+        }
         for round in 0..<3 {
             if tryConnect() {
                 guard Socket.writeLine(fd, try JSONEncoder().encode(Request("hello"))), let line = reader?.next(),

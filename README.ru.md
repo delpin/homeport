@@ -229,9 +229,35 @@ codex mcp add homeport -- "$(brew --prefix)/bin/homeport" mcp
 
 Зато они могут добавлять и запускать любые команды, как в терминале. Подключайте тех, кому доверили бы терминал.
 
+### Чтобы Claude Code не обходил Homeport
+
+Иногда агенты забывают про MCP и запускают `npm run dev` в терминале. Хук возвращает их обратно. Добавьте его в `~/.claude/settings.json` (нужен Homeport 1.4.0 или новее):
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|mcp__.*__(preview_start|run_in_terminal)",
+        "hooks": [{ "type": "command", "command": "/opt/homebrew/bin/homeport hook", "timeout": 10 }]
+      }
+    ]
+  }
+}
+```
+
+| Агент | Хук |
+|---|---|
+| Запускает сервер из вашего списка, в том числе в worktree | Не пускает и даёт готовый вызов `start_command`, а если сервер уже работает — ссылку |
+| Запускает сервер, которого в списке нет | Пропускает и советует `add_command` |
+| Гасит через `kill`, `pkill` или `lsof … \| xargs kill` то, что запущено из Homeport | Не пускает и даёт готовый вызов `stop_command` |
+| Делает что-то ещё, в том числе тесты и сборки | Молчит |
+
+Хук читает текст команды, поэтому сервер внутри скрипта не заметит. Если служба не отвечает, он ничего не блокирует.
+
 ## Устройство
 
-Одна небольшая программа на Swift в трёх ролях. Без Electron, зависимостей, учётной записи и телеметрии. В интернет она ходит только за одним: четыре раза в сутки спрашивает у GitHub, нет ли новой версии.
+Одна небольшая программа на Swift во всех ролях. Без Electron, зависимостей, учётной записи и телеметрии. В интернет она ходит только за одним: четыре раза в сутки спрашивает у GitHub, нет ли новой версии.
 
 ```mermaid
 flowchart TB
@@ -258,6 +284,7 @@ flowchart TB
 | `Sources/HomeportCore/Engine.swift` | Запуск, остановка, слежение за процессами и портами |
 | `Sources/HomeportCore/Daemon.swift`, `Wire.swift` | Служба и её протокол |
 | `Sources/HomeportCore/MCP.swift` | MCP-сервер |
+| `Sources/HomeportCore/Hook.swift`, `ShellText.swift` | Хук Claude Code |
 | `Sources/HomeportCore/Git.swift` | Ветки и worktree |
 | `Sources/HomeportCore/Update.swift` | Поиск и установка новых версий |
 | `Sources/HomeportCore/Language.swift` | Языки интерфейса |

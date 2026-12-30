@@ -229,9 +229,35 @@ What an agent gets back:
 
 They can add and run shell commands, just as they can in a terminal. Connect only agents you would trust with one.
 
+### Keep Claude Code in sync
+
+Agents sometimes forget about MCP and run `npm run dev` in a terminal. A hook puts them back on track. Add it to `~/.claude/settings.json` (Homeport 1.4.0 or newer):
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|mcp__.*__(preview_start|run_in_terminal)",
+        "hooks": [{ "type": "command", "command": "/opt/homebrew/bin/homeport hook", "timeout": 10 }]
+      }
+    ]
+  }
+}
+```
+
+| The agent | The hook |
+|---|---|
+| Starts a server from your list, in any worktree | Refuses and hands over the exact `start_command` call, or the link if it is already running |
+| Starts a server that is not in the list | Lets it through and suggests `add_command` |
+| Runs `kill`, `pkill` or `lsof … \| xargs kill` on something started from Homeport | Refuses and hands over the `stop_command` call |
+| Does anything else, tests and builds included | Stays silent |
+
+It reads the command text, so a server started inside a script goes unnoticed. If the service does not answer, nothing is blocked.
+
 ## Architecture
 
-One small Swift binary plays three roles. No Electron, no dependencies, no account, no telemetry. The only thing it goes online for is asking GitHub about a new version, four times a day.
+One small Swift binary plays every role. No Electron, no dependencies, no account, no telemetry. The only thing it goes online for is asking GitHub about a new version, four times a day.
 
 ```mermaid
 flowchart TB
@@ -258,6 +284,7 @@ flowchart TB
 | `Sources/HomeportCore/Engine.swift` | Starting, stopping, tracking processes and ports |
 | `Sources/HomeportCore/Daemon.swift`, `Wire.swift` | Service and its socket protocol |
 | `Sources/HomeportCore/MCP.swift` | MCP server |
+| `Sources/HomeportCore/Hook.swift`, `ShellText.swift` | Claude Code hook |
 | `Sources/HomeportCore/Git.swift` | Branches and worktrees |
 | `Sources/HomeportCore/Update.swift` | Finding and installing new versions |
 | `Sources/HomeportCore/Language.swift` | Interface languages |

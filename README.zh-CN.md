@@ -229,9 +229,35 @@ codex mcp add homeport -- "$(brew --prefix)/bin/homeport" mcp
 
 它们可以添加并运行 shell 命令，就像在终端里一样。请只接入你放心让其使用终端的智能体。
 
+### 让 Claude Code 保持同步
+
+智能体有时会忘记 MCP，直接在终端里运行 `npm run dev`。这个钩子会把它们带回来。请将其添加到 `~/.claude/settings.json`（需要 Homeport 1.4.0 或更高版本）：
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|mcp__.*__(preview_start|run_in_terminal)",
+        "hooks": [{ "type": "command", "command": "/opt/homebrew/bin/homeport hook", "timeout": 10 }]
+      }
+    ]
+  }
+}
+```
+
+| 智能体 | 钩子 |
+|---|---|
+| 启动列表中的服务器，包括在 worktree 中 | 拒绝，并给出现成的 `start_command` 调用；如果已在运行，则给出链接 |
+| 启动不在列表中的服务器 | 放行，并建议使用 `add_command` |
+| 用 `kill`、`pkill` 或 `lsof … \| xargs kill` 停止从 Homeport 启动的进程 | 拒绝，并给出现成的 `stop_command` 调用 |
+| 其他操作，包括测试和构建 | 不作声 |
+
+钩子只读取命令文本，因此无法发现脚本内部启动的服务器。如果服务没有响应，它不会阻止任何操作。
+
 ## 架构
 
-一个小巧的 Swift 程序，承担三种角色。没有 Electron，没有第三方依赖，不需要账号，没有遥测。它只为一件事联网：每天四次向 GitHub 查询是否有新版本。
+一个小巧的 Swift 程序，承担所有角色。没有 Electron，没有第三方依赖，不需要账号，没有遥测。它只为一件事联网：每天四次向 GitHub 查询是否有新版本。
 
 ```mermaid
 flowchart TB
@@ -258,6 +284,7 @@ flowchart TB
 | `Sources/HomeportCore/Engine.swift` | 启动、停止、跟踪进程和端口 |
 | `Sources/HomeportCore/Daemon.swift`、`Wire.swift` | 服务及其套接字协议 |
 | `Sources/HomeportCore/MCP.swift` | MCP 服务器 |
+| `Sources/HomeportCore/Hook.swift`、`ShellText.swift` | Claude Code 钩子 |
 | `Sources/HomeportCore/Git.swift` | 分支和 worktree |
 | `Sources/HomeportCore/Update.swift` | 查找并安装新版本 |
 | `Sources/HomeportCore/Language.swift` | 界面语言 |

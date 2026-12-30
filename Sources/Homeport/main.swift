@@ -1,13 +1,15 @@
 import Foundation
 import HomeportCore
 
-// Одна программа в трёх ролях: окно, фоновая служба и MCP-сервер для агентов.
+// Одна программа в нескольких ролях: окно, фоновая служба, MCP-сервер для агентов и хук Claude Code.
 let arguments = Array(CommandLine.arguments.dropFirst())
 switch arguments.first {
 case "daemon":
     Daemon.main(detach: arguments.contains("--detach"))
 case "mcp":
     MCPServer.main()
+case "hook":
+    Hook.main()
 case "import":
     // Залить готовый список: Homeport import файл.json
     do {
