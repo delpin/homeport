@@ -2,7 +2,7 @@
 # Собирает build/Homeport.app.
 #   --install    поставить в ~/Applications
 #   --universal  собрать для Apple Silicon и Intel сразу (нужен Xcode)
-#   --zip        упаковать в build/Homeport.zip
+#   --zip        упаковать в build/Homeport.zip и в готовый пакет для Homebrew
 # Версия берётся из VERSION=1.2.3 или из последнего тега.
 set -eu
 cd "${0:A:h}/.."
@@ -31,7 +31,16 @@ echo "Собрано: $PWD/$app (${version#v}, $(lipo -archs "$app/Contents/MacO
 if [[ " $* " == *" --zip "* ]]; then
   rm -f build/Homeport.zip
   ditto -c -k --keepParent "$app" build/Homeport.zip
-  echo "Упаковано: $PWD/build/Homeport.zip"
+  # Готовый пакет избавляет от сборки на чужом Mac: ни Xcode, ни ожидания. Программа универсальная, поэтому он один на всех.
+  keg="build/bottle/homeport/${version#v}"
+  bottle="build/homeport-${version#v}.all.bottle.tar.gz"
+  rm -rf build/bottle "$bottle"
+  mkdir -p "$keg/bin"
+  ditto "$app" "$keg/Homeport.app"
+  cp scripts/homeport "$keg/bin/homeport"
+  cp LICENSE README.md "$keg/"
+  COPYFILE_DISABLE=1 tar -czf "$bottle" -C build/bottle homeport
+  echo "Упаковано: $PWD/build/Homeport.zip, $PWD/$bottle"
 fi
 if [[ " $* " == *" --install "* ]]; then
   target="$HOME/Applications/Homeport.app"

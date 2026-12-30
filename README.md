@@ -62,7 +62,7 @@ brew install homeport
 homeport
 ```
 
-`brew trust` is Homebrew's own confirmation for third-party taps (Homebrew 6 and newer). The app is compiled on your Mac in under a minute, then `homeport` puts it into `~/Applications` and opens it.
+`brew trust` is Homebrew's own confirmation for third-party taps (Homebrew 6 and newer). The app comes prebuilt for Apple Silicon and Intel, so you don't need Xcode. `homeport` puts it into `~/Applications` and opens it.
 
 <details>
 <summary><b>Without Homebrew</b></summary>

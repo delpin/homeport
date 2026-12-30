@@ -6,6 +6,11 @@ class Homeport < Formula
   license "MIT"
   head "https://github.com/delpin/homeport.git", branch: "main"
 
+  bottle do
+    root_url "https://github.com/delpin/homeport/releases/download/v1.0.0"
+    sha256 cellar: :any_skip_relocation, all: "0000000000000000000000000000000000000000000000000000000000000000"
+  end
+
   depends_on macos: :sonoma
 
   def install
@@ -13,7 +18,6 @@ class Homeport < Formula
     ENV["SWIFT_FLAGS"] = "--disable-sandbox" # Homebrew already builds in its own sandbox
     system "./scripts/build.sh"
     prefix.install "build/Homeport.app"
-    inreplace "scripts/homeport", "@APP@", opt_prefix/"Homeport.app"
     bin.install "scripts/homeport"
   end
 
