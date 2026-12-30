@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 0 # while the job waits in the queue, main can move past the tag
       - run: git checkout -q "$GITHUB_SHA"
       - run: ./scripts/build.sh --universal --zip
       # What changed is written by hand in docs/releases/<tag>.md, GitHub adds the link to the full diff below it.
