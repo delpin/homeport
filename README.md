@@ -212,19 +212,15 @@ They can add and run shell commands, just as they can in a terminal. Connect onl
 One small Swift binary plays three roles. No Electron, no dependencies, no account, no telemetry.
 
 ```mermaid
-flowchart LR
-    you([You]) --> app["Window<br/>SwiftUI"]
+flowchart TB
+    you([You]) --> app["Window, SwiftUI"]
     agent([AI agents]) -->|stdio| mcp["homeport mcp"]
-    app -->|Unix socket| daemon
-    mcp -->|Unix socket| daemon
-    subgraph daemon["Background service"]
-        engine["Engine<br/>state of every run"]
-        git["Git<br/>branches, worktrees"]
-    end
-    engine --> p1["npm run dev :5173"]
-    engine --> p2["same, worktree :5180"]
+    app -->|Unix socket| engine["Background service<br/>runs, ports, git"]
+    mcp -->|Unix socket| engine
+    engine --> p1["npm run dev<br/>:5173"]
+    engine --> p2["same, worktree<br/>:5180"]
     engine --> p3["npm test"]
-    daemon --- files[("projects.json<br/>runs.json, logs")]
+    engine --- files[("list and logs")]
 ```
 
 - **The service owns the processes.** The window and every MCP session are just clients, which is why they always agree. Close the window and the servers keep running.
