@@ -4,7 +4,10 @@ set -eu
 source_app="$(dirname "$(dirname "$(readlink -f "$0")")")/Homeport.app"
 app="$HOME/Applications/Homeport.app"
 [ $# -eq 0 ] || exec "$source_app/Contents/MacOS/Homeport" "$@"
-build() { /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$1/Contents/Info.plist" 2>/dev/null || echo 0; }
+build() {
+  plist="$1/Contents/Info.plist"
+  if [ -f "$plist" ]; then /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$plist"; else echo 0; fi
+}
 # Копия в ~/Applications нужна Spotlight, Dock и уведомлениям. После brew upgrade она обновляется здесь же.
 if [ "$(build "$source_app")" -gt "$(build "$app")" ]; then
   mkdir -p "$HOME/Applications"
