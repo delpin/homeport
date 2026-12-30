@@ -118,6 +118,34 @@ final class UpdateTests: XCTestCase {
         try await assertRefuses(feed, "папка закрыта для записи")
     }
 
+    /// У api.github.com лимит 60 запросов в час на адрес: его выбирают соседи по офису, VPN и агенты на том же Mac.
+    func testChecksPastTheHourlyLimitOfTheAPI() {
+        XCTAssertEqual(Updater.latest.absoluteString, "https://github.com/delpin/homeport/releases/latest/download/update.json")
+    }
+
+    func testBusyGitHubIsExplainedInWords() throws {
+        for code in [403, 429] {
+            let answer = try XCTUnwrap(HTTPURLResponse(url: Updater.latest, statusCode: code, httpVersion: nil, headerFields: nil))
+            XCTAssertThrowsError(try Updater.expectOK(answer)) { error in
+                XCTAssertFalse(error.localizedDescription.contains("\(code)"), error.localizedDescription)
+            }
+        }
+        let missing = try XCTUnwrap(HTTPURLResponse(url: Updater.latest, statusCode: 404, httpVersion: nil, headerFields: nil))
+        XCTAssertThrowsError(try Updater.expectOK(missing)) { XCTAssertTrue($0.localizedDescription.contains("404")) }
+    }
+
+    /// Описание выпуска пишет scripts/update-feed.sh, и читает его та же программа.
+    func testFeedFromTheReleaseScriptIsUnderstood() async throws {
+        let zip = folder.appendingPathComponent("Homeport.zip"), feed = folder.appendingPathComponent("update.json")
+        try Data("архив".utf8).write(to: zip)
+        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../scripts/update-feed.sh").standardizedFileURL
+        try sh("'\(script.path)' v1.3.0 '\(zip.path)' > '\(feed.path)'")
+        let found = try await Updater(app: app, version: "1.2.0", feed: feed).check()
+        let sum = try SHA256.hash(data: Data(contentsOf: zip)).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(found, Release(version: "1.3.0", page: URL(string: "https://github.com/delpin/homeport/releases/tag/v1.3.0")!,
+                                      archive: URL(string: "https://github.com/delpin/homeport/releases/download/v1.3.0/Homeport.zip")!, sha256: sum))
+    }
+
     func testForeignAddressIsRefused() async throws {
         let feed = try publish("1.3.0")
         let release = Release(version: "1.3.0", page: feed, archive: URL(string: "https://example.com/Homeport.zip")!, sha256: "00")

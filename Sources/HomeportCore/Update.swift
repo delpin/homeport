@@ -13,7 +13,8 @@ public struct Release: Equatable, Sendable {
 /// Находит новый выпуск на GitHub и ставит его на место работающей программы.
 public struct Updater: Sendable {
     static let site = "https://github.com/delpin/homeport/releases"
-    static let latest = URL(string: "https://api.github.com/repos/delpin/homeport/releases/latest")!
+    /// Файл из последнего выпуска, его пишет scripts/update-feed.sh. У api.github.com лимит 60 запросов в час на один адрес.
+    static let latest = URL(string: site + "/latest/download/update.json")!
     static let bundleId = "io.github.delpin.homeport"
 
     let app: URL
@@ -61,7 +62,6 @@ public struct Updater: Sendable {
     /// nil — стоит последняя версия.
     public func check() async throws -> Release? {
         var request = URLRequest(url: feed, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("Homeport", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         try Self.expectOK(response)
@@ -73,8 +73,13 @@ public struct Updater: Sendable {
         return Release(version: version, page: answer.html_url, archive: asset.browser_download_url, sha256: String(digest.dropFirst(7)))
     }
 
-    private static func expectOK(_ response: URLResponse) throws {
+    static func expectOK(_ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse, http.statusCode != 200 else { return }
+        if [403, 429].contains(http.statusCode) {
+            throw HomeportError(L("GitHub is limiting requests from your network. Try again in an hour",
+                                  "GitHub временно ограничил запросы из вашей сети. Попробуйте через час",
+                                  "GitHub 暂时限制了来自你所在网络的请求，请一小时后再试"))
+        }
         throw HomeportError(L("GitHub answered with code \(http.statusCode)", "GitHub ответил кодом \(http.statusCode)", "GitHub 返回代码 \(http.statusCode)"))
     }
 

@@ -24,7 +24,7 @@ jobs:
       - run: |
           notes="docs/releases/$VERSION.md"
           [ -f "$notes" ] || notes=/dev/null
-          gh release create "$VERSION" build/Homeport.zip build/homeport-*.bottle.tar.gz --title "Homeport ${VERSION#v}" --notes-file "$notes" --generate-notes
+          gh release create "$VERSION" build/Homeport.zip build/update.json build/homeport-*.bottle.tar.gz --title "Homeport ${VERSION#v}" --notes-file "$notes" --generate-notes
       - name: Update the Homebrew formula
         run: |
           url="https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$VERSION.tar.gz"

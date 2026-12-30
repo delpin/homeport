@@ -1,5 +1,7 @@
 .build/
-build/
+# build — ссылка на build.noindex
+build
+build.noindex/
 .DS_Store
 .claude/worktrees/
 *.xcodeproj
