@@ -69,6 +69,10 @@ final class AppModel: ObservableObject {
     @Published var dropping = false
     @Published var pending: Set<String> = []
     @Published var notificationsOff = false
+    @Published var update: Update?
+    var onUpdate: ((Release) -> Void)?
+    /// true — перезапуск попросил человек, false — программа обновилась и хочет перезапуститься сама.
+    var onRestart: ((Bool) -> Void)?
 
     private let actions = DispatchQueue(label: "homeport.actions", attributes: .concurrent)
     var onEvent: ((Event) -> Void)?
@@ -83,6 +87,12 @@ final class AppModel: ObservableObject {
     func show(_ project: ProjectState, _ place: String?) {
         projectId = project.id
         chosenPlace = place
+    }
+
+    /// Эту версию ещё не показывали.
+    func isNews(_ release: Release) -> Bool {
+        defer { prefs.set(release.version, forKey: "announcedUpdate") }
+        return prefs.string(forKey: "announcedUpdate") != release.version
     }
 
     // MARK: Связь со службой

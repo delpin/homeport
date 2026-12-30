@@ -52,9 +52,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         tray = StatusItem(model: model) { [weak self] in self?.bringForward() }
         model.onQuestion = { [weak self] in self?.questions.append($0); self?.askNext() }
         model.onEvent = { [weak self] in self?.notify($0) }
+        model.onUpdate = { [weak self] in self?.notify($0) }
+        model.onRestart = { [weak self] in self?.restart(asked: $0) }
         model.startPolling()
         if UITestHook.path == nil { askForNotifications() }
         UITestHook.startIfAsked(self)
+        model.watchForUpdates()
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -121,7 +124,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     // MARK: Выход
 
+    private var restarting = false
+
+    /// Открытую форму перезапуск закрыл бы вместе с введённым. Тогда ждём: кнопка «Перезапустить» останется в окне и в панели.
+    private func restart(asked: Bool) {
+        guard window.attachedSheet == nil else { if asked { bringForward() }; return }
+        restarting = true
+        NSApp.terminate(nil)
+    }
+
+    func applicationWillTerminate(_ note: Notification) {
+        if restarting { try? Updater.current?.reopenAfterExit() }
+    }
+
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        // Служба и команды остаются, новая программа их подхватит.
+        if restarting { return .terminateNow }
         // Чужие серверы, узнанные по ответу, не наша забота. При выключении мака вопрос только мешает.
         let ours = model.snapshot.activeRuns.filter(\.ours)
         let reason = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: 0x7768793F) // why?
@@ -218,10 +236,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
+    nonisolated private static let updateCategory = "update"
+
+    /// О каждой версии один раз, дальше о ней напоминает полоска в окне.
+    private func notify(_ release: Release) {
+        guard model.isNews(release) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = Update(release: release).title
+        content.body = L("Click to update. Running commands will keep working", "Нажмите, чтобы обновить. Запущенные команды продолжат работать",
+                         "点按即可更新，正在运行的命令不受影响")
+        content.categoryIdentifier = Self.updateCategory
+        UITestHook.record("\(content.title) | \(content.body)")
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.updateCategory, content: content, trigger: nil))
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent note: UNNotification) async
         -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        if response.notification.request.content.categoryIdentifier == Self.updateCategory {
+            return await MainActor.run { model.applyUpdate() }
+        }
         let info = response.notification.request.content.userInfo
         let url = info["url"] as? String ?? "", command = info["command"] as? String ?? "", run = info["run"] as? String ?? ""
         await MainActor.run { clicked(url: url, command: command, run: run) }
@@ -255,7 +290,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         let menu = NSMenu()
         menu.addItem(submenu("Homeport", [
-            item(L("About Homeport", "О программе «Homeport»", "关于 Homeport"), #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
+            item(L("About Homeport", "О программе «Homeport»", "关于 Homeport"), #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            item(L("Check for Updates…", "Проверить обновления…", "检查更新…"), Updater.current == nil ? nil : #selector(checkForUpdates)), .separator(),
             item(L("Hide Homeport", "Скрыть", "隐藏 Homeport"), #selector(NSApplication.hide(_:)), "h"),
             item(L("Hide Others", "Скрыть остальные", "隐藏其他"), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]), .separator(),
             item(L("Quit Homeport", "Выйти", "退出 Homeport"), #selector(NSApplication.terminate(_:)), "q"),
@@ -279,6 +315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return menu
     }
 
+    @objc private func checkForUpdates() { Task { await model.lookForUpdate(asked: true) } }
     @objc private func addProject() { showWindow(); model.chooseFolder() }
     @objc private func addCommand() { showWindow(); model.newCommand() }
     /// Из строки меню окно зовут, когда активна другая программа. Проверка окна фокус у человека не отбирает.

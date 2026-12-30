@@ -83,6 +83,10 @@ git clone https://github.com/delpin/homeport.git && cd homeport
 <details>
 <summary><b>更新和卸载</b></summary>
 
+Homeport 会自行更新。新版本发布时你会收到通知，窗口和菜单栏面板中也会出现 **更新** 按钮。点按一次，它就会从 GitHub 下载新版本、校验、替换应用并重新启动。想立即检查，请选择 *Homeport → 检查更新…*。
+
+1.2.0 及更早的版本还没有这个功能，需要手动更新一次：
+
 ```bash
 brew update && brew upgrade homeport && homeport
 ```
@@ -112,6 +116,7 @@ brew uninstall homeport && rm -rf ~/Applications/Homeport.app
 | ⚓ **菜单栏面板** | 为常用命令加星标，即可在菜单栏中启动、停止和打开它们。面板还会显示其他正在运行的命令，并能释放你输入的任意端口 |
 | 🔍 **说清楚端口被谁占用** | 看到是哪个进程、从哪个文件夹占用了端口。不是从这里启动的进程，只有在你确认后才会停止 |
 | 🧹 **彻底停止** | 整个进程树一起结束，端口重新空闲 |
+| ⬆️ **自动更新** | 有新版本时提醒你，点按一次即可安装，服务器不会停止 |
 | 🔔 **通知** | 服务器已启动（点按即可打开）、测试通过、命令崩溃 |
 | 🤖 **内置 MCP 服务器** | 为 Claude Code、Codex、Cursor 及其他任何 MCP 客户端提供七个工具。窗口关闭时也能使用 |
 
@@ -226,7 +231,7 @@ codex mcp add homeport -- "$(brew --prefix)/bin/homeport" mcp
 
 ## 架构
 
-一个小巧的 Swift 程序，承担三种角色。没有 Electron，没有第三方依赖，不需要账号，没有遥测。
+一个小巧的 Swift 程序，承担三种角色。没有 Electron，没有第三方依赖，不需要账号，没有遥测。它只为一件事联网：每天四次向 GitHub 查询是否有新版本。
 
 ```mermaid
 flowchart TB
@@ -254,6 +259,7 @@ flowchart TB
 | `Sources/HomeportCore/Daemon.swift`、`Wire.swift` | 服务及其套接字协议 |
 | `Sources/HomeportCore/MCP.swift` | MCP 服务器 |
 | `Sources/HomeportCore/Git.swift` | 分支和 worktree |
+| `Sources/HomeportCore/Update.swift` | 查找并安装新版本 |
 | `Sources/HomeportCore/Language.swift` | 界面语言 |
 | `Tests` | 真实的进程、真实的端口、临时仓库 |
 

@@ -16,6 +16,7 @@ struct MainView: View {
                 } else if model.connectionError == nil {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                UpdateStrip()
                 if let error = model.connectionError {
                     Banner(icon: "bolt.horizontal.circle", text: error)
                 }

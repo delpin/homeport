@@ -83,6 +83,10 @@ git clone https://github.com/delpin/homeport.git && cd homeport
 <details>
 <summary><b>Update and uninstall</b></summary>
 
+Homeport updates itself. When a new version is out, you get a notification, and an **Update** button appears in the window and in the menu bar panel. One click downloads the release from GitHub, checks it, replaces the app and restarts it. *Homeport → Check for Updates…* looks right away.
+
+Versions up to 1.2.0 cannot do that yet, so update them once by hand:
+
 ```bash
 brew update && brew upgrade homeport && homeport
 ```
@@ -112,6 +116,7 @@ Your list and logs stay in `~/Library/Application Support/Homeport`. Delete that
 | ⚓ **Menu bar panel** | Star the commands you use most and start, stop and open them from the menu bar. It also shows everything else that is running and frees any port you type in |
 | 🔍 **"Port is busy", explained** | See which process holds the port and from which folder. Someone else's process is stopped only after you confirm |
 | 🧹 **Clean stop** | The whole process tree goes down and the port is free again |
+| ⬆️ **Updates itself** | Tells you about a new version and installs it in one click, without stopping your servers |
 | 🔔 **Notifications** | A server is up (click to open it), tests passed, a command crashed |
 | 🤖 **MCP server inside** | Seven tools for Claude Code, Codex, Cursor and any other MCP client. Works even when the window is closed |
 
@@ -226,7 +231,7 @@ They can add and run shell commands, just as they can in a terminal. Connect onl
 
 ## Architecture
 
-One small Swift binary plays three roles. No Electron, no dependencies, no account, no telemetry.
+One small Swift binary plays three roles. No Electron, no dependencies, no account, no telemetry. The only thing it goes online for is asking GitHub about a new version, four times a day.
 
 ```mermaid
 flowchart TB
@@ -254,6 +259,7 @@ flowchart TB
 | `Sources/HomeportCore/Daemon.swift`, `Wire.swift` | Service and its socket protocol |
 | `Sources/HomeportCore/MCP.swift` | MCP server |
 | `Sources/HomeportCore/Git.swift` | Branches and worktrees |
+| `Sources/HomeportCore/Update.swift` | Finding and installing new versions |
 | `Sources/HomeportCore/Language.swift` | Interface languages |
 | `Tests` | Real processes, real ports, temporary repositories |
 

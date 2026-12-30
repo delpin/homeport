@@ -152,6 +152,7 @@ private struct TrayView: View {
     var body: some View {
         let tray = Tray(model.snapshot)
         VStack(spacing: 0) {
+            UpdateStrip(compact: true)
             if let error = model.connectionError {
                 Text(error).font(.system(size: 12)).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading).padding(12)
                 Divider()
